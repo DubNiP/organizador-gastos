@@ -29,14 +29,14 @@ h1 {
 }
 h1 em { display: block; color: var(--verde); font-weight: inherit; }
 .painel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
-.consulta, .total, .lancamentos {
+.consulta, .total, .grafico-categorias, .lancamentos {
   border: 1.4px solid var(--contorno);
   border-radius: 0.95rem;
   background: rgb(255 253 248 / 40%);
 }
 .consulta, .total { padding: clamp(1.35rem, 3.55vw, 2rem); }
 fieldset { min-width: 0; padding: 0; margin: 0; border: 0; }
-legend, .lancamentos h2 {
+legend, .grafico-categorias h2, .lancamentos h2 {
   padding: 0;
   font-size: clamp(1.55rem, 3.85vw, 2.2rem);
   font-weight: 400;
@@ -145,14 +145,15 @@ button:disabled { cursor: wait; opacity: 0.7; }
   color: #f1ead0;
   font-size: clamp(1rem, 2.2vw, 1.32rem);
 }
-.lancamentos { margin-top: 1.5rem; padding: 1.65rem clamp(1.35rem, 3.55vw, 2rem) 0.5rem; }
-.lancamentos h2 { margin-bottom: 1.35rem; }
+.grafico-categorias, .lancamentos { margin-top: 1.5rem; }
+.lancamentos { padding: 1.15rem clamp(1.35rem, 3.55vw, 2rem) 0.4rem; }
+.lancamentos h2 { margin-bottom: 0.9rem; }
 table { width: 100%; border-collapse: collapse; line-height: 1.25; }
-th, td { padding: 0.9rem 0.45rem; text-align: left; }
+th, td { padding: 0.65rem 0.45rem; text-align: left; }
 th:first-child, td:first-child { padding-left: 0; }
 th:last-child, td:last-child { padding-right: 0; text-align: right; }
 th { border-block: 1px solid var(--contorno); font-size: 1.13rem; }
-td { border-bottom: 1px solid #82705b; font-size: clamp(1.04rem, 2.4vw, 1.42rem); }
+td { border-bottom: 1px solid #82705b; font-size: clamp(1rem, 2.15vw, 1.2rem); }
 tbody tr:last-child td { border-bottom: 0; }
 .descricao { font-weight: 600; overflow-wrap: anywhere; }
 .valor { font-weight: 700; white-space: nowrap; }
@@ -166,6 +167,41 @@ tbody tr:last-child td { border-bottom: 0; }
 }
 .categoria [data-categoria="Sem categoria"] { background: #d7b893; color: var(--tinta); }
 .vazio { padding: 1rem 0 1.4rem; border-top: 1px solid var(--contorno); }
+
+.grafico-categorias { padding: clamp(1.35rem, 3.55vw, 2rem); }
+.grafico-categorias h2 { margin-bottom: 1.25rem; }
+
+.barras-categorias {
+  display: grid;
+  gap: 1.15rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.barra-legenda, .barra-numeros {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.65rem;
+}
+
+.barra-legenda { justify-content: space-between; margin-bottom: 0.4rem; }
+.barra-categoria { font-size: 1.13rem; overflow-wrap: anywhere; }
+.barra-numeros { font-variant-numeric: tabular-nums; }
+.barra-numeros span { color: #675343; }
+
+.barra-trilho {
+  height: 1rem;
+  background: #e9dcc8;
+  border-radius: 0.3rem;
+  overflow: hidden;
+}
+
+.barra-preenchimento {
+  height: 100%;
+  background: var(--verde);
+}
 
 @keyframes revelar-resultado {
   from {
@@ -182,19 +218,21 @@ tbody tr:last-child td { border-bottom: 0; }
 @media (prefers-reduced-motion: no-preference) {
   .quantia,
   .quantia + .rodape-total,
+  .grafico-categorias,
   .lancamentos {
     animation: revelar-resultado 320ms ease-out backwards;
   }
 
   .quantia + .rodape-total { animation-delay: 60ms; }
-  .lancamentos { animation-delay: 120ms; }
+  .grafico-categorias { animation-delay: 120ms; }
+  .lancamentos { animation-delay: 170ms; }
 }
 
 @media (max-width: 44rem) {
   .pagina { width: calc(100% - 2.25rem); }
   .painel { grid-template-columns: 1fr; gap: 1rem; }
   .total { min-height: 12.5rem; }
-  .lancamentos { margin-top: 1rem; }
+  .grafico-categorias, .lancamentos { margin-top: 1rem; }
 }
 
 @media (max-width: 36rem) {
@@ -207,7 +245,7 @@ tbody tr:last-child td { border-bottom: 0; }
     grid-template-areas: "descricao valor" "categoria data";
     gap: 0.4rem 0.65rem;
     align-items: center;
-    padding: 0.9rem 0;
+    padding: 0.65rem 0;
     border-top: 1px solid #82705b;
   }
   td { border: 0; padding: 0; }

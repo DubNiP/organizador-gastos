@@ -39,6 +39,46 @@ function TabelaLancamentos({ lancamentos }) {
   )
 }
 
+const formatoPercentual = new Intl.NumberFormat('pt-BR', {
+  style: 'percent',
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+})
+
+function GraficoCategorias({ subtotais, total }) {
+  const categorias = Object.entries(subtotais)
+
+  return (
+    <section className="grafico-categorias" aria-labelledby="titulo-categorias">
+      <h2 id="titulo-categorias">Gastos por categoria</h2>
+      {total === 0 ? (
+        <p className="vazio">Nenhuma despesa neste mês.</p>
+      ) : (
+        <ul className="barras-categorias" role="list">
+          {categorias.map(([categoria, centavos]) => {
+            const proporcao = centavos / total
+
+            return (
+              <li key={categoria}>
+                <div className="barra-legenda">
+                  <span className="barra-categoria">{categoria}</span>
+                  <span className="barra-numeros">
+                    <strong>{formatoReal.format(centavos / 100)}</strong>
+                    <span>{formatoPercentual.format(proporcao)}</span>
+                  </span>
+                </div>
+                <div className="barra-trilho" aria-hidden="true">
+                  <div className="barra-preenchimento" style={{ width: `${proporcao * 100}%` }} />
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
+  )
+}
+
 export default function App() {
   const [mes, setMes] = useState('2026-12')
   const [resumo, setResumo] = useState(null)
@@ -153,7 +193,15 @@ export default function App() {
         </section>
       </div>
 
-      {resumo && <TabelaLancamentos lancamentos={resumo.lancamentos} />}
+      {resumo && (
+        <>
+          <GraficoCategorias
+            subtotais={resumo.totais_por_categoria}
+            total={resumo.total_em_centavos}
+          />
+          <TabelaLancamentos lancamentos={resumo.lancamentos} />
+        </>
+      )}
     </main>
   )
 }
