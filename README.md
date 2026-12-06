@@ -1,6 +1,6 @@
 # Organizador de gastos pessoais
 
-Projeto de portfólio para praticar tratamento de dados, testes e integração entre Python, FastAPI e React. Os dados de exemplo são fictícios.
+Projeto de portfólio para praticar tratamento de dados, testes e integração entre Python, FastAPI e React.
 
 ## Andamento
 
