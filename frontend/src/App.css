@@ -1,0 +1,51 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #162725;
+  background: #f1f5f3;
+}
+
+body {
+  margin: 0;
+}
+
+.resumo {
+  box-sizing: border-box;
+  max-width: 36rem;
+  margin: clamp(1.5rem, 8vw, 5rem) auto;
+  padding: clamp(1.25rem, 5vw, 2.5rem);
+}
+
+h1 {
+  margin: 0 0 1.5rem;
+  font-size: clamp(1.75rem, 5vw, 2.5rem);
+}
+
+label {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+}
+
+select {
+  width: 100%;
+  padding: 0.75rem;
+  border: 1px solid #667e76;
+  border-radius: 0.5rem;
+  color: inherit;
+  background: white;
+  font: inherit;
+}
+
+.total {
+  display: grid;
+  gap: 0.3rem;
+  margin-top: 1rem;
+  padding: 1.25rem;
+  border-radius: 0.75rem;
+  color: white;
+  background: #174b40;
+}
+
+.total strong {
+  font-size: 2rem;
+}
