@@ -7,34 +7,57 @@ const formatoReal = new Intl.NumberFormat('pt-BR', {
 
 const formatoMes = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' })
 
-function TabelaLancamentos({ lancamentos }) {
+function TabelaLancamentos({ lancamentos, categoriaSelecionada, onLimparCategoria }) {
+  const itensVisiveis = categoriaSelecionada === null
+    ? lancamentos
+    : lancamentos.filter((item) => item.categoria === categoriaSelecionada)
+
   return (
-    <section className="lancamentos" aria-labelledby="titulo-lancamentos">
+    <section id="lancamentos-do-mes" className="lancamentos" aria-labelledby="titulo-lancamentos">
       <h2 id="titulo-lancamentos">Lançamentos do mês</h2>
-      {lancamentos.length === 0 ? (
-        <p className="vazio">Nenhuma compra neste mês.</p>
-      ) : (
-        <table aria-labelledby="titulo-lancamentos">
-          <thead>
-            <tr>
-              <th scope="col">Descrição</th>
-              <th scope="col">Data</th>
-              <th scope="col">Categoria</th>
-              <th scope="col">Valor</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lancamentos.map((item, indice) => (
-              <tr key={indice}>
-                <td className="descricao">{item.descricao}</td>
-                <td className="data">{item.data.split('-').reverse().join('/')}</td>
-                <td className="categoria"><span data-categoria={item.categoria}>{item.categoria}</span></td>
-                <td className="valor">{formatoReal.format(item.valor_em_centavos / 100)}</td>
+      <div className={categoriaSelecionada ? 'filtro-lancamentos' : undefined}>
+        <p role="status">
+          {categoriaSelecionada && (
+            <>
+              <strong>{categoriaSelecionada}</strong> · {itensVisiveis.length}{' '}
+              {itensVisiveis.length === 1 ? 'compra' : 'compras'}
+            </>
+          )}
+        </p>
+        {categoriaSelecionada && (
+          <button type="button" className="limpar-filtro" onClick={onLimparCategoria}>
+            Limpar filtro
+          </button>
+        )}
+      </div>
+      <div className="lista-lancamentos" key={categoriaSelecionada === null ? 'todas' : `categoria:${categoriaSelecionada}`}>
+        {itensVisiveis.length === 0 ? (
+          <p className="vazio">
+            {categoriaSelecionada ? 'Nenhuma compra nesta categoria.' : 'Nenhuma compra neste mês.'}
+          </p>
+        ) : (
+          <table aria-labelledby="titulo-lancamentos">
+            <thead>
+              <tr>
+                <th scope="col">Descrição</th>
+                <th scope="col">Data</th>
+                <th scope="col">Categoria</th>
+                <th scope="col">Valor</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+            </thead>
+            <tbody>
+              {itensVisiveis.map((item, indice) => (
+                <tr key={indice}>
+                  <td className="descricao">{item.descricao}</td>
+                  <td className="data">{item.data.split('-').reverse().join('/')}</td>
+                  <td className="categoria"><span data-categoria={item.categoria}>{item.categoria}</span></td>
+                  <td className="valor">{formatoReal.format(item.valor_em_centavos / 100)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
     </section>
   )
 }
@@ -45,50 +68,300 @@ const formatoPercentual = new Intl.NumberFormat('pt-BR', {
   maximumFractionDigits: 1,
 })
 
-function GraficoCategorias({ subtotais, total }) {
-  const categorias = Object.entries(subtotais)
+const coresCategorias = ['#293f30', '#74723c', '#526879', '#8e5650', '#80618c']
+const tiposGrafico = [
+  ['barras', 'Barras'],
+  ['pizza', 'Pizza'],
+]
+
+function montarFundoPizza(categorias, total) {
+  let acumulado = 0
+
+  const fatias = categorias.map(({ centavos, cor }) => {
+    const inicio = (acumulado / total) * 100
+    acumulado += centavos
+    const fim = (acumulado / total) * 100
+
+    return `${cor} ${inicio}%, ${cor} ${fim}%`
+  })
+
+  return `conic-gradient(${fatias.join(', ')})`
+}
+
+function GraficoCategorias({
+  subtotais,
+  total,
+  tipo,
+  onTipoChange,
+  categoriaSelecionada,
+  onSelecionarCategoria,
+}) {
+  const categorias = Object.entries(subtotais).map(([nome, centavos], indice) => ({
+    nome,
+    centavos,
+    cor: nome === 'Sem categoria' ? '#ad7b4c' : coresCategorias[indice % coresCategorias.length],
+  }))
+  const exibirPizza = tipo === 'pizza'
 
   return (
     <section className="grafico-categorias" aria-labelledby="titulo-categorias">
-      <h2 id="titulo-categorias">Gastos por categoria</h2>
+      <div className="cabecalho-grafico">
+        <h2 id="titulo-categorias">Gastos por categoria</h2>
+        {total > 0 && (
+          <fieldset className="seletor-grafico">
+            <legend className="somente-leitor">Tipo de gráfico</legend>
+            {tiposGrafico.map(([valor, rotulo]) => (
+              <label key={valor}>
+                <input
+                  className="somente-leitor"
+                  type="radio"
+                  name="tipo-grafico"
+                  value={valor}
+                  checked={tipo === valor}
+                  onChange={() => onTipoChange(valor)}
+                />
+                <span>{rotulo}</span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+      </div>
+
       {total === 0 ? (
         <p className="vazio">Nenhuma despesa neste mês.</p>
       ) : (
-        <ul className="barras-categorias" role="list">
-          {categorias.map(([categoria, centavos]) => {
-            const proporcao = centavos / total
+        <div key={tipo} className={exibirPizza ? 'grafico-visualizacao grafico-pizza' : 'grafico-visualizacao'}>
+          {exibirPizza && (
+            <div
+              className="pizza-categorias"
+              style={{ backgroundImage: montarFundoPizza(categorias, total) }}
+              aria-hidden="true"
+            />
+          )}
+
+          <ul className="barras-categorias" role="list">
+            {categorias.map(({ nome, centavos, cor }) => {
+              const proporcao = centavos / total
+
+              return (
+                <li key={nome} style={{ '--cor-categoria': cor }}>
+                  <div className="barra-legenda">
+                    <button
+                    type="button"
+                    className="barra-categoria"
+                    aria-pressed={categoriaSelecionada === nome}
+                    aria-controls="lancamentos-do-mes"
+                    onClick={() => onSelecionarCategoria(nome)}
+                  >
+                    {nome}
+                  </button>
+                    <span className="barra-numeros">
+                      <strong>{formatoReal.format(centavos / 100)}</strong>
+                      <span>{formatoPercentual.format(proporcao)}</span>
+                    </span>
+                  </div>
+                  {!exibirPizza && (
+                    <div className="barra-trilho" aria-hidden="true">
+                      <div className="barra-preenchimento" style={{ width: `${proporcao * 100}%` }} />
+                    </div>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
+    </section>
+  )
+}
+
+const abas = [
+  ['resumo', 'Resumo'],
+  ['comparar', 'Comparar'],
+]
+
+const tiposComparacao = [
+  ['colunas', 'Colunas'],
+  ['linhas', 'Linhas'],
+]
+const metricasComparacao = [
+  ['total_em_centavos', 'Valor gasto'],
+  ['quantidade', 'Quantidade de compras'],
+]
+const formatoNomeMes = new Intl.DateTimeFormat('pt-BR', { month: 'long' })
+const formatoMesAbreviado = new Intl.DateTimeFormat('pt-BR', { month: 'short' })
+
+function SeletorComparacao({ nome, rotulo, opcoes, selecionado, onChange }) {
+  return (
+    <fieldset className="seletor-grafico">
+      <legend className="somente-leitor">{rotulo}</legend>
+      {opcoes.map(([valor, texto]) => (
+        <label key={valor}>
+          <input
+            className="somente-leitor"
+            type="radio"
+            name={nome}
+            value={valor}
+            checked={selecionado === valor}
+            onChange={() => onChange(valor)}
+          />
+          <span>{texto}</span>
+        </label>
+      ))}
+    </fieldset>
+  )
+}
+
+function passoDaEscala(maiorValor) {
+  const alvo = Math.max(1, maiorValor / 2)
+  const magnitude = 10 ** Math.floor(Math.log10(alvo))
+  const fator = [1, 2, 2.5, 5, 10].find((fator) => fator * magnitude >= alvo)
+  return Math.ceil(fator * magnitude)
+}
+
+function ComparacaoMensal({ meses, tipo, metrica, onTipoChange, onMetricaChange }) {
+  const porQuantidade = metrica === 'quantidade'
+  const maiorValor = Math.max(0, ...meses.map((item) => item[metrica]))
+  const passo = passoDaEscala(maiorValor)
+  const topo = passo * 2
+  const pontos = meses.map((item, indice) => ({
+    x: ((indice + 0.5) / meses.length) * 100,
+    y: item.quantidade > 0 ? 100 - (item[metrica] / topo) * 100 : null,
+  }))
+
+  function formatarEixo(valor) {
+    return porQuantidade ? String(valor) : formatoReal.format(valor / 100)
+  }
+
+  return (
+    <section className="grafico-categorias comparacao-mensal" aria-labelledby="titulo-comparacao">
+      <div className="cabecalho-grafico">
+        <h2 id="titulo-comparacao">Comparação mensal</h2>
+        {maiorValor > 0 && (
+          <div className="controles-comparacao">
+            <SeletorComparacao
+              nome="tipo-comparacao"
+              rotulo="Tipo de gráfico mensal"
+              opcoes={tiposComparacao}
+              selecionado={tipo}
+              onChange={onTipoChange}
+            />
+            <SeletorComparacao
+              nome="metrica-comparacao"
+              rotulo="Medida da comparação"
+              opcoes={metricasComparacao}
+              selecionado={metrica}
+              onChange={onMetricaChange}
+            />
+          </div>
+        )}
+      </div>
+
+      <div
+        key={`${tipo}:${metrica}`}
+        className={maiorValor > 0
+          ? 'comparacao-grafico comparacao-com-eixo grafico-visualizacao'
+          : 'comparacao-grafico grafico-visualizacao'}
+        style={{ '--periodos': meses.length }}
+      >
+        {maiorValor > 0 && (
+          <>
+            <div className="comparacao-eixo" aria-hidden="true">
+              {[topo, passo, 0].map((marca) => <span key={marca}>{formatarEixo(marca)}</span>)}
+            </div>
+
+            <div className="comparacao-desenho" aria-hidden="true">
+              {tipo === 'linhas' && pontos.slice(1).map((fim, indice) => {
+                const inicio = pontos[indice]
+                if (inicio.y === null || fim.y === null) return null
+
+                const contorno = [
+                  `${inicio.x}% ${inicio.y - 0.8}%`,
+                  `${fim.x}% ${fim.y - 0.8}%`,
+                  `${fim.x}% ${fim.y + 0.8}%`,
+                  `${inicio.x}% ${inicio.y + 0.8}%`,
+                ].join(', ')
+
+                return (
+                  <span
+                    key={indice}
+                    className="comparacao-segmento"
+                    style={{ clipPath: `polygon(${contorno})` }}
+                  />
+                )
+              })}
+
+              {pontos.map(({ x, y }, indice) => y !== null && (
+                <span
+                  key={indice}
+                  className={tipo === 'colunas' ? 'comparacao-coluna' : 'comparacao-ponto'}
+                  data-referencia={indice === pontos.length - 1 || undefined}
+                  style={{ left: `${x}%`, '--altura': `${100 - y}%` }}
+                />
+              ))}
+            </div>
+          </>
+        )}
+
+        <ul className="comparacao-legenda" role="list">
+          {meses.map(({ ano, mes, total_em_centavos, quantidade }, indice) => {
+            const periodo = `${String(ano).padStart(4, '0')}-${String(mes).padStart(2, '0')}`
+            const dataMes = new Date(periodo + '-01T12:00:00')
+            const nomeMes = formatoNomeMes.format(dataMes)
 
             return (
-              <li key={categoria}>
-                <div className="barra-legenda">
-                  <span className="barra-categoria">{categoria}</span>
-                  <span className="barra-numeros">
-                    <strong>{formatoReal.format(centavos / 100)}</strong>
-                    <span>{formatoPercentual.format(proporcao)}</span>
+              <li key={periodo} className={indice === meses.length - 1 ? 'mes-referencia' : undefined}>
+                <time dateTime={periodo}>
+                  <span className="rotulo-mes-completo">{nomeMes}</span>
+                  <abbr className="rotulo-mes-compacto" title={nomeMes}>
+                    {formatoMesAbreviado.format(dataMes)}
+                  </abbr>{' '}
+                  <small>{ano}</small>
+                </time>
+                {quantidade === 0 ? (
+                  <span className="mes-sem-dados">
+                    <span className="rotulo-mes-completo">Sem lançamentos</span>
+                    <span className="rotulo-mes-compacto">Sem dados</span>
                   </span>
-                </div>
-                <div className="barra-trilho" aria-hidden="true">
-                  <div className="barra-preenchimento" style={{ width: `${proporcao * 100}%` }} />
-                </div>
+                ) : (
+                  <strong className="comparacao-valor">
+                    {porQuantidade
+                      ? `${quantidade} ${quantidade === 1 ? 'compra' : 'compras'}`
+                      : formatoReal.format(total_em_centavos / 100).replace('\u00a0', ' ')}
+                  </strong>
+                )}
               </li>
             )
           })}
         </ul>
-      )}
+      </div>
     </section>
   )
 }
 
 export default function App() {
   const [mes, setMes] = useState('2026-12')
+  const [aba, setAba] = useState('resumo')
   const [resumo, setResumo] = useState(null)
+  const [comparacao, setComparacao] = useState(null)
+  const [tipoComparacao, setTipoComparacao] = useState('colunas')
+  const [metricaComparacao, setMetricaComparacao] = useState('total_em_centavos')
+  const [tipoGrafico, setTipoGrafico] = useState('barras')
+  const [categoriaSelecionada, setCategoriaSelecionada] = useState(null)
   const [nomeArquivo, setNomeArquivo] = useState('')
-  const [erro, setErro] = useState('')
+  const [erro, setErro] = useState(null)
   const [carregando, setCarregando] = useState(false)
+  const emComparacao = aba === 'comparar'
 
   function limparResposta() {
     setResumo(null)
-    setErro('')
+    setComparacao(null)
+    setErro(null)
+    setCategoriaSelecionada(null)
+  }
+
+  function selecionarCategoria(categoria) {
+    setCategoriaSelecionada((atual) => atual === categoria ? null : categoria)
   }
 
   async function analisar(evento) {
@@ -97,28 +370,32 @@ export default function App() {
     const arquivo = new FormData(evento.currentTarget)
     const [ano, numeroDoMes] = mes.split('-')
 
-    limparResposta()
+    const salvarResultado = emComparacao ? setComparacao : setResumo
+    salvarResultado(null)
+    setErro(null)
+    if (!emComparacao) setCategoriaSelecionada(null)
     setCarregando(true)
 
     try {
-      const resposta = await fetch(`/resumo?ano=${ano}&mes=${numeroDoMes}`, {
+      const resposta = await fetch(`/${aba}?ano=${ano}&mes=${numeroDoMes}`, {
         method: 'POST',
         body: arquivo,
       })
       const dados = await resposta.json().catch(() => null)
 
       if (!resposta.ok) {
-        setErro(
-          typeof dados?.detail === 'string'
+        setErro({
+          aba,
+          mensagem: typeof dados?.detail === 'string'
             ? dados.detail
             : 'Não foi possível analisar o arquivo. Confira se o FastAPI está rodando.',
-        )
+        })
         return
       }
 
-      setResumo(dados)
+      salvarResultado(dados)
     } catch {
-      setErro('Não foi possível conectar à API. Confira se o FastAPI está rodando.')
+      setErro({ aba, mensagem: 'Não foi possível conectar à API. Confira se o FastAPI está rodando.' })
     } finally {
       setCarregando(false)
     }
@@ -130,76 +407,120 @@ export default function App() {
         <h1>Organizador <em>de gastos</em></h1>
       </header>
 
-      <div className="painel">
+      <fieldset className="seletor-grafico seletor-pagina">
+        <legend className="somente-leitor">Visualização de despesas</legend>
+        {abas.map(([valor, rotulo]) => (
+          <label key={valor}>
+            <input
+              className="somente-leitor"
+              type="radio"
+              name="aba-despesas"
+              value={valor}
+              checked={aba === valor}
+              onChange={() => setAba(valor)}
+            />
+            <span>{rotulo}</span>
+          </label>
+        ))}
+      </fieldset>
+
+      <div className={emComparacao ? 'painel painel-comparar' : 'painel'}>
         <form onSubmit={analisar} className="consulta">
           <fieldset disabled={carregando}>
             <legend>Consultar despesas</legend>
-            <label htmlFor="arquivo">Arquivo CSV</label>
-            <div className="seletor-arquivo">
-              <span className="icone-upload" aria-hidden="true">↑</span>
-              <span className="nome-arquivo">{nomeArquivo || 'Escolher arquivo'}</span>
-              <input
-                id="arquivo"
-                name="arquivo"
-                type="file"
-                accept=".csv,text/csv"
-                aria-describedby="formato-csv"
-                onChange={(evento) => {
-                  setNomeArquivo(evento.target.files[0]?.name ?? '')
-                  limparResposta()
-                }}
-                required
-              />
-            </div>
-            <p id="formato-csv" className={nomeArquivo ? "somente-leitor" : "dica"}>Colunas: <code>data;descricao;valor</code></p>
+            <div className="campos-consulta">
+              <div>
+                <label htmlFor="arquivo">Arquivo CSV</label>
+                <div className="seletor-arquivo">
+                  <span className="icone-upload" aria-hidden="true">↑</span>
+                  <span className="nome-arquivo">{nomeArquivo || 'Escolher arquivo'}</span>
+                  <input
+                    id="arquivo"
+                    name="arquivo"
+                    type="file"
+                    accept=".csv,text/csv"
+                    aria-describedby="formato-csv"
+                    onChange={(evento) => {
+                      setNomeArquivo(evento.target.files[0]?.name ?? '')
+                      limparResposta()
+                    }}
+                    required
+                  />
+                </div>
+                <p id="formato-csv" className={nomeArquivo ? "somente-leitor" : "dica"}>Colunas: <code>data;descricao;valor</code></p>
+              </div>
 
-            <label htmlFor="mes">Mês do resumo</label>
-            <input
-              id="mes"
-              type="month"
-              value={mes}
-              onChange={(evento) => {
-                setMes(evento.target.value)
-                limparResposta()
-              }}
-              required
-            />
-            <button type="submit">
-              {carregando ? 'Analisando…' : 'Analisar'}
-              <span aria-hidden="true">→</span>
-            </button>
+              <div>
+                <label htmlFor="mes">{emComparacao ? 'Mês de referência' : 'Mês do resumo'}</label>
+                <input
+                  id="mes"
+                  type="month"
+                  value={mes}
+                  onChange={(evento) => {
+                    setMes(evento.target.value)
+                    limparResposta()
+                  }}
+                  required
+                />
+              </div>
+
+              <button type="submit">
+                {carregando ? 'Consultando…' : emComparacao ? 'Comparar meses' : 'Analisar'}
+                <span aria-hidden="true">→</span>
+              </button>
+            </div>
           </fieldset>
-          {erro && <p className="erro" role="alert">{erro}</p>}
+          {erro?.aba === aba && <p className="erro" role="alert">{erro.mensagem}</p>}
         </form>
 
-        <section className="resumo-mensal" aria-live="polite" aria-label="Resumo mensal">
-          <div className="total">
-            <h2>Total de despesas</h2>
-            {resumo ? (
-              <>
-                <p className="quantia">{formatoReal.format(resumo.total_em_centavos / 100)}</p>
-                <div className="rodape-total">
-                  <span>{formatoMes.format(new Date(mes + '-01T12:00:00'))}</span>
-                  <span>{resumo.lancamentos.length} {resumo.lancamentos.length === 1 ? 'compra' : 'compras'}</span>
-                </div>
-              </>
-            ) : (
-              <>
-                <p className="sem-resultado">{carregando ? 'Calculando total…' : 'Aguardando análise'}</p>
-                <p className="rodape-total">O total aparece aqui após a análise do arquivo.</p>
-              </>
-            )}
-          </div>
-        </section>
+        {!emComparacao && (
+          <section className="resumo-mensal" aria-live="polite" aria-label="Resumo mensal">
+            <div className="total">
+              <h2>Total de despesas</h2>
+              {resumo ? (
+                <>
+                  <p className="quantia">{formatoReal.format(resumo.total_em_centavos / 100)}</p>
+                  <div className="rodape-total">
+                    <span>{formatoMes.format(new Date(mes + '-01T12:00:00'))}</span>
+                    <span>{resumo.lancamentos.length} {resumo.lancamentos.length === 1 ? 'compra' : 'compras'}</span>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="sem-resultado">{carregando ? 'Calculando total…' : 'Aguardando análise'}</p>
+                  <p className="rodape-total">O total aparece aqui após a análise do arquivo.</p>
+                </>
+              )}
+            </div>
+          </section>
+        )}
       </div>
 
-      {resumo && (
+      {emComparacao && comparacao && (
+        <ComparacaoMensal
+          meses={comparacao.meses}
+          tipo={tipoComparacao}
+          metrica={metricaComparacao}
+          onTipoChange={setTipoComparacao}
+          onMetricaChange={setMetricaComparacao}
+        />
+      )}
+
+      {!emComparacao && resumo && (
         <>
           <GraficoCategorias
             subtotais={resumo.totais_por_categoria}
             total={resumo.total_em_centavos}
+            tipo={tipoGrafico}
+            onTipoChange={setTipoGrafico}
+            categoriaSelecionada={categoriaSelecionada}
+            onSelecionarCategoria={selecionarCategoria}
           />
-          <TabelaLancamentos lancamentos={resumo.lancamentos} />
+          <TabelaLancamentos
+            lancamentos={resumo.lancamentos}
+            categoriaSelecionada={categoriaSelecionada}
+            onLimparCategoria={() => setCategoriaSelecionada(null)}
+          />
         </>
       )}
     </main>

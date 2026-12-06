@@ -6,6 +6,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/resumo': 'http://127.0.0.1:8000',
+      '/comparar': 'http://127.0.0.1:8000',
     },
   },
 })
