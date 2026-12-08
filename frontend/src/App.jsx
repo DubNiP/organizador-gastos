@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import csvExemplo from '../public/gastos-exemplo.csv?raw'
 
 const formatoReal = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
@@ -6,6 +7,10 @@ const formatoReal = new Intl.NumberFormat('pt-BR', {
 })
 
 const formatoMes = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' })
+
+function formatarData(data) {
+  return data.split('-').reverse().join('/')
+}
 
 function AvisosImportacao({ erros }) {
   if (erros.length === 0) return null
@@ -24,33 +29,51 @@ function AvisosImportacao({ erros }) {
   )
 }
 
+function normalizarBusca(texto) {
+  return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim()
+}
+
 function TabelaLancamentos({ lancamentos, categoriaSelecionada, onLimparCategoria }) {
-  const itensVisiveis = categoriaSelecionada === null
-    ? lancamentos
-    : lancamentos.filter((item) => item.categoria === categoriaSelecionada)
+  const [busca, setBusca] = useState('')
+  const termo = normalizarBusca(busca)
+  const temFiltros = Boolean(categoriaSelecionada || termo)
+  const itensVisiveis = lancamentos.filter((item) =>
+    (!categoriaSelecionada || item.categoria === categoriaSelecionada)
+    && normalizarBusca(item.descricao).includes(termo))
 
   return (
     <section id="lancamentos-do-mes" className="lancamentos" aria-labelledby="titulo-lancamentos">
-      <h2 id="titulo-lancamentos">Lançamentos do mês</h2>
-      <div className={categoriaSelecionada ? 'filtro-lancamentos' : undefined}>
+      <div className="cabecalho-lancamentos">
+        <h2 id="titulo-lancamentos">Lançamentos do mês</h2>
+        <label className="busca-lancamentos">
+          <span className="somente-leitor">Buscar por descrição</span>
+          <input
+            type="search"
+            value={busca}
+            placeholder="Buscar por descrição"
+            onChange={(evento) => setBusca(evento.target.value)}
+          />
+        </label>
+      </div>
+      <div className={temFiltros ? 'filtro-lancamentos' : 'somente-leitor'}>
         <p role="status">
-          {categoriaSelecionada && (
+          {temFiltros && (
             <>
-              <strong>{categoriaSelecionada}</strong> · {itensVisiveis.length}{' '}
-              {itensVisiveis.length === 1 ? 'compra' : 'compras'}
+              {categoriaSelecionada && <strong>{categoriaSelecionada} · </strong>}
+              {itensVisiveis.length} {itensVisiveis.length === 1 ? 'lançamento' : 'lançamentos'}
             </>
           )}
         </p>
         {categoriaSelecionada && (
           <button type="button" className="limpar-filtro" onClick={onLimparCategoria}>
-            Limpar filtro
+            Limpar categoria
           </button>
         )}
       </div>
-      <div className="lista-lancamentos" key={categoriaSelecionada === null ? 'todas' : `categoria:${categoriaSelecionada}`}>
+      <div className="lista-lancamentos" key={`${categoriaSelecionada ?? ''}:${termo}`}>
         {itensVisiveis.length === 0 ? (
           <p className="vazio">
-            {categoriaSelecionada ? 'Nenhuma compra nesta categoria.' : 'Nenhuma compra neste mês.'}
+            {lancamentos.length ? 'Nenhum lançamento corresponde aos filtros.' : 'Nenhum lançamento neste mês.'}
           </p>
         ) : (
           <table aria-labelledby="titulo-lancamentos">
@@ -66,7 +89,7 @@ function TabelaLancamentos({ lancamentos, categoriaSelecionada, onLimparCategori
               {itensVisiveis.map((item, indice) => (
                 <tr key={indice}>
                   <td className="descricao">{item.descricao}</td>
-                  <td className="data">{item.data.split('-').reverse().join('/')}</td>
+                  <td className="data">{formatarData(item.data)}</td>
                   <td className="categoria"><span data-categoria={item.categoria}>{item.categoria}</span></td>
                   <td className="valor">{formatoReal.format(item.valor_em_centavos / 100)}</td>
                 </tr>
@@ -85,7 +108,7 @@ const formatoPercentual = new Intl.NumberFormat('pt-BR', {
   maximumFractionDigits: 1,
 })
 
-const coresCategorias = ['#293f30', '#74723c', '#526879', '#8e5650', '#80618c', '#456d62']
+const coresCategorias = ['#353532', '#545451', '#70706c', '#8a8a86', '#a3a39f', '#bdbdb9', '#d6d6d1']
 const tiposGrafico = [
   ['barras', 'Barras'],
   ['pizza', 'Pizza'],
@@ -113,10 +136,10 @@ function GraficoCategorias({
   categoriaSelecionada,
   onSelecionarCategoria,
 }) {
-  const categorias = Object.entries(subtotais).map(([nome, centavos], indice) => ({
+  const categorias = Object.entries(subtotais).sort((a, b) => b[1] - a[1]).map(([nome, centavos], indice) => ({
     nome,
     centavos,
-    cor: nome === 'Sem categoria' ? '#ad7b4c' : coresCategorias[indice % coresCategorias.length],
+    cor: coresCategorias[indice % coresCategorias.length],
   }))
   const exibirPizza = tipo === 'pizza'
 
@@ -144,6 +167,7 @@ function GraficoCategorias({
         )}
       </div>
 
+      {total > 0 && <p className="dica-grafico">Selecione uma categoria para filtrar a tabela.</p>}
       {total === 0 ? (
         <p className="vazio">Nenhuma despesa neste mês.</p>
       ) : (
@@ -164,14 +188,14 @@ function GraficoCategorias({
                 <li key={nome} style={{ '--cor-categoria': cor }}>
                   <div className="barra-legenda">
                     <button
-                    type="button"
-                    className="barra-categoria"
-                    aria-pressed={categoriaSelecionada === nome}
-                    aria-controls="lancamentos-do-mes"
-                    onClick={() => onSelecionarCategoria(nome)}
-                  >
-                    {nome}
-                  </button>
+                      type="button"
+                      className="barra-categoria"
+                      aria-pressed={categoriaSelecionada === nome}
+                      aria-controls="lancamentos-do-mes"
+                      onClick={() => onSelecionarCategoria(nome)}
+                    >
+                      {nome}
+                    </button>
                     <span className="barra-numeros">
                       <strong>{formatoReal.format(centavos / 100)}</strong>
                       <span>{formatoPercentual.format(proporcao)}</span>
@@ -248,6 +272,26 @@ function ComparacaoMensal({ meses, referencia, tipo, metrica, onTipoChange, onMe
     y: item.quantidade > 0 ? 100 - (item[metrica] / topo) * 100 : null,
   }))
 
+  const indiceReferencia = periodos.indexOf(referencia)
+  const indiceBase = indiceReferencia === 0 ? meses.length - 1 : 0
+  const referenciaComDados = meses[indiceReferencia]
+  const base = meses[indiceBase]
+  const podeComparar = referenciaComDados?.quantidade > 0 && base.quantidade > 0
+  const nomeBase = formatoMes.format(new Date(periodos[indiceBase] + '-01T12:00:00'))
+  const nomeReferencia = formatoMes.format(new Date(referencia + '-01T12:00:00'))
+
+  function resumirVariacao() {
+    if (!podeComparar) return 'A variação exige lançamentos nos dois meses comparados.'
+    const diferenca = referenciaComDados[metrica] - base[metrica]
+    const medida = porQuantidade ? 'A quantidade de compras' : 'O gasto'
+    if (diferenca === 0) return `${medida} foi igual nos dois meses.`
+    const variacao = Math.abs(diferenca)
+    const valor = porQuantidade
+      ? `${variacao} ${variacao === 1 ? 'compra' : 'compras'}`
+      : formatoReal.format(variacao / 100)
+    return `${medida} ${diferenca > 0 ? 'aumentou' : 'diminuiu'} em ${valor} (${formatoPercentual.format(variacao / base[metrica])}).`
+  }
+
   function formatarEixo(valor) {
     return porQuantidade ? String(valor) : formatoReal.format(valor / 100)
   }
@@ -276,7 +320,11 @@ function ComparacaoMensal({ meses, referencia, tipo, metrica, onTipoChange, onMe
         )}
       </div>
 
-      <div className="comparacao-rolagem">
+      <div className="variacao-comparacao" aria-live="polite">
+        <p>De {nomeBase} para {nomeReferencia}</p>
+        <strong key={metrica}>{resumirVariacao()}</strong>
+      </div>
+      <div className="comparacao-rolagem" role="region" aria-label="Gráfico da comparação mensal" tabIndex={0}>
         <div
           key={`${tipo}:${metrica}`}
           className={maiorValor > 0
@@ -360,27 +408,93 @@ function ComparacaoMensal({ meses, referencia, tipo, metrica, onTipoChange, onMe
   )
 }
 
+const nomeExemplo = 'gastos-exemplo.csv'
+const urlExemplo = `${import.meta.env.BASE_URL}${nomeExemplo}`
+const linhasExemplo = csvExemplo.trim().split(/\r?\n/).slice(1).map((linha) => linha.split(';'))
+const amostra = linhasExemplo.slice(-3)
+const mesesExemplo = [...new Set(linhasExemplo.map(([data]) => data.slice(0, 7)))]
+const mesExemplo = mesesExemplo.at(-1)
+const penultimoMesExemplo = mesesExemplo.at(-2)
+
+function Exemplo({ onUsar }) {
+  return (
+    <section className="estado-inicial" aria-labelledby="titulo-inicial">
+      <div className="introducao-exemplo">
+        <h2 id="titulo-inicial">Consulte suas despesas</h2>
+        <p>Escolha seu CSV ou explore os gastos de exemplo de agosto a dezembro de 2026.</p>
+        <button type="button" className="usar-exemplo" onClick={onUsar}>Usar dados de exemplo</button>
+      </div>
+      <div className="amostra-exemplo">
+        <table>
+          <caption>Lançamentos do exemplo</caption>
+          <thead>
+            <tr><th scope="col">Data</th><th scope="col">Descrição</th><th scope="col">Valor</th></tr>
+          </thead>
+          <tbody>
+            {amostra.map(([data, descricao, valor]) => (
+              <tr key={data + descricao}>
+                <td>{formatarData(data)}</td>
+                <td>{descricao}</td>
+                <td>{formatoReal.format(Number(valor.replace(',', '.')))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
+
+function Indicadores({ resumo, mes }) {
+  const quantidade = resumo.lancamentos.length
+  const total = resumo.total_em_centavos / 100
+  return (
+    <section className="resumo-mensal" aria-labelledby="titulo-periodo">
+      <h2 id="titulo-periodo">{formatoMes.format(new Date(mes + '-01T12:00:00'))}</h2>
+      <dl className="indicadores">
+        <div><dt>Total de despesas</dt><dd>{formatoReal.format(total)}</dd></div>
+        <div><dt>Lançamentos</dt><dd>{quantidade}</dd></div>
+        <div><dt>Gasto médio</dt><dd>{quantidade ? formatoReal.format(total / quantidade) : '—'}</dd></div>
+      </dl>
+    </section>
+  )
+}
+
 export default function App() {
-  const [mes, setMes] = useState('2026-12')
+  const [mes, setMes] = useState(mesExemplo)
   const [aba, setAba] = useState('resumo')
   const [resumo, setResumo] = useState(null)
   const [comparacao, setComparacao] = useState(null)
   const [modoComparacao, setModoComparacao] = useState('intervalo')
   const [quantidadeMeses, setQuantidadeMeses] = useState('5')
-  const [mesComparacao, setMesComparacao] = useState('2026-11')
+  const [mesComparacao, setMesComparacao] = useState(penultimoMesExemplo)
   const [tipoComparacao, setTipoComparacao] = useState('colunas')
   const [metricaComparacao, setMetricaComparacao] = useState('total_em_centavos')
   const [tipoGrafico, setTipoGrafico] = useState('barras')
   const [categoriaSelecionada, setCategoriaSelecionada] = useState(null)
-  const [nomeArquivo, setNomeArquivo] = useState('')
-  const [erro, setErro] = useState(null)
+  const [arquivo, setArquivo] = useState(null)
+  const [erro, setErro] = useState('')
   const [carregando, setCarregando] = useState(false)
+  const consultaAtual = useRef(null)
   const emComparacao = aba === 'comparar'
+  const resultado = emComparacao ? comparacao : resumo
+
+  useEffect(() => () => consultaAtual.current?.abort(), [])
+
+  function cancelarConsulta() {
+    consultaAtual.current?.abort()
+    setCarregando(false)
+    setErro('')
+  }
+
+  function limparComparacao() {
+    cancelarConsulta()
+    setComparacao(null)
+  }
 
   function limparResposta() {
+    limparComparacao()
     setResumo(null)
-    setComparacao(null)
-    setErro(null)
     setCategoriaSelecionada(null)
   }
 
@@ -388,19 +502,17 @@ export default function App() {
     setCategoriaSelecionada((atual) => atual === categoria ? null : categoria)
   }
 
-  async function analisar(evento) {
-    evento.preventDefault()
-
-    const arquivo = new FormData(evento.currentTarget)
-    const [ano, numeroDoMes] = mes.split('-')
+  async function consultar(arquivoSelecionado, periodo, segundoMes = mesComparacao) {
+    cancelarConsulta()
+    const [ano, numeroDoMes] = periodo.split('-')
     const parametros = new URLSearchParams({ ano, mes: numeroDoMes })
     if (emComparacao) {
       if (modoComparacao === 'mes-a-mes') {
-        if (mesComparacao === mes) {
-          setErro({ aba, mensagem: 'Escolha dois meses diferentes.' })
+        if (!segundoMes || segundoMes === periodo) {
+          setErro('Escolha dois meses diferentes.')
           return
         }
-        const [outroAno, outroMes] = mesComparacao.split('-')
+        const [outroAno, outroMes] = segundoMes.split('-')
         parametros.set('ano_comparacao', outroAno)
         parametros.set('mes_comparacao', outroMes)
       } else {
@@ -408,85 +520,100 @@ export default function App() {
       }
     }
 
+    const corpo = new FormData()
+    corpo.append('arquivo', arquivoSelecionado)
+    const controle = new AbortController()
+    consultaAtual.current = controle
     const salvarResultado = emComparacao ? setComparacao : setResumo
     salvarResultado(null)
-    setErro(null)
-    if (!emComparacao) setCategoriaSelecionada(null)
+    setCategoriaSelecionada(null)
     setCarregando(true)
-
     try {
       const resposta = await fetch(`/${aba}?${parametros}`, {
         method: 'POST',
-        body: arquivo,
+        body: corpo,
+        signal: controle.signal,
       })
       const dados = await resposta.json().catch(() => null)
-
-      if (!resposta.ok) {
-        setErro({
-          aba,
-          mensagem: typeof dados?.detail === 'string'
-            ? dados.detail
-            : 'Não foi possível analisar o arquivo. Confira se o FastAPI está rodando.',
-        })
+      if (controle.signal.aborted) return
+      if (!resposta.ok || !dados) {
+        setErro(typeof dados?.detail === 'string'
+          ? dados.detail
+          : 'O serviço de análise não respondeu. Tente novamente.')
         return
       }
-
       salvarResultado(dados)
     } catch {
-      setErro({ aba, mensagem: 'Não foi possível conectar à API. Confira se o FastAPI está rodando.' })
+      if (!controle.signal.aborted) setErro('Não foi possível conectar à API. Tente novamente.')
     } finally {
-      setCarregando(false)
+      if (!controle.signal.aborted) setCarregando(false)
     }
+  }
+
+  function analisar(evento) {
+    evento.preventDefault()
+    if (arquivo && mes) consultar(arquivo, mes)
+  }
+
+  function usarExemplo() {
+    const exemplo = new File([csvExemplo], nomeExemplo, { type: 'text/csv' })
+    limparResposta()
+    setArquivo(exemplo)
+    setMes(mesExemplo)
+    const segundoMes = mesComparacao && mesComparacao !== mesExemplo ? mesComparacao : penultimoMesExemplo
+    if (emComparacao && modoComparacao === 'mes-a-mes') setMesComparacao(segundoMes)
+    consultar(exemplo, mesExemplo, segundoMes)
   }
 
   return (
     <main className="pagina">
       <header className="cabecalho">
         <h1>Organizador <em>de gastos</em></h1>
+        <fieldset className="seletor-grafico seletor-pagina">
+          <legend className="somente-leitor">Visualização de despesas</legend>
+          {abas.map(([valor, rotulo]) => (
+            <label key={valor}>
+              <input
+                className="somente-leitor"
+                type="radio"
+                name="aba-despesas"
+                value={valor}
+                checked={aba === valor}
+                onChange={() => {
+                  cancelarConsulta()
+                  setAba(valor)
+                }}
+              />
+              <span>{rotulo}</span>
+            </label>
+          ))}
+        </fieldset>
       </header>
-
-      <fieldset className="seletor-grafico seletor-pagina">
-        <legend className="somente-leitor">Visualização de despesas</legend>
-        {abas.map(([valor, rotulo]) => (
-          <label key={valor}>
-            <input
-              className="somente-leitor"
-              type="radio"
-              name="aba-despesas"
-              value={valor}
-              checked={aba === valor}
-              onChange={() => setAba(valor)}
-            />
-            <span>{rotulo}</span>
-          </label>
-        ))}
-      </fieldset>
 
       <div className={emComparacao ? 'painel painel-comparar' : 'painel'}>
         <form onSubmit={analisar} className="consulta">
           <fieldset disabled={carregando}>
-            <legend>Consultar despesas</legend>
+            <legend className="somente-leitor">Consultar despesas</legend>
             <div className="campos-consulta">
               <div>
                 <label htmlFor="arquivo">Arquivo CSV</label>
                 <div className="seletor-arquivo">
-                  <span className="icone-upload" aria-hidden="true">↑</span>
-                  <span className="nome-arquivo">{nomeArquivo || 'Escolher arquivo'}</span>
+                  <span className="icone-upload" aria-hidden="true" />
+                  <span className="nome-arquivo" id="nome-arquivo">{arquivo?.name || 'Escolher arquivo'}</span>
                   <input
                     id="arquivo"
                     name="arquivo"
                     type="file"
                     accept=".csv,text/csv"
-                    aria-describedby="formato-csv"
+                    aria-describedby={arquivo ? 'nome-arquivo' : undefined}
                     onChange={(evento) => {
-                      setNomeArquivo(evento.target.files[0]?.name ?? '')
+                      setArquivo(evento.target.files[0] ?? null)
                       limparResposta()
                     }}
-                    required
+                    required={!arquivo}
                   />
                 </div>
-                <p id="formato-csv" className={nomeArquivo ? "somente-leitor" : "dica"}>Colunas: <code>data;descricao;valor</code></p>
-                <a className="csv-exemplo" href={`${import.meta.env.BASE_URL}gastos-exemplo.csv`} download="gastos-exemplo.csv">
+                <a className="csv-exemplo" href={urlExemplo} download={nomeExemplo}>
                   Baixar CSV de exemplo
                 </a>
               </div>
@@ -514,7 +641,7 @@ export default function App() {
                       value={modoComparacao}
                       onChange={(evento) => {
                         setModoComparacao(evento.target.value)
-                        limparResposta()
+                        limparComparacao()
                       }}
                     >
                       <option value="intervalo">Meses consecutivos</option>
@@ -529,7 +656,7 @@ export default function App() {
                         value={quantidadeMeses}
                         onChange={(evento) => {
                           setQuantidadeMeses(evento.target.value)
-                          limparResposta()
+                          limparComparacao()
                         }}
                       >
                         {Array.from({ length: 12 }, (_, indice) => indice + 2).map((quantidade) => (
@@ -546,7 +673,7 @@ export default function App() {
                         value={mesComparacao}
                         onChange={(evento) => {
                           setMesComparacao(evento.target.value)
-                          limparResposta()
+                          limparComparacao()
                         }}
                         required
                       />
@@ -555,37 +682,19 @@ export default function App() {
                 </div>
               )}
 
-              <button type="submit">
+              <button type="submit" disabled={!arquivo || carregando}>
                 {carregando ? 'Consultando…' : emComparacao ? 'Comparar meses' : 'Analisar'}
-                <span aria-hidden="true">→</span>
               </button>
             </div>
           </fieldset>
-          {erro?.aba === aba && <p className="erro" role="alert">{erro.mensagem}</p>}
+          {erro && <p className="erro" role="alert">{erro}</p>}
         </form>
-
-        {!emComparacao && (
-          <section className="resumo-mensal" aria-live="polite" aria-label="Resumo mensal">
-            <div className="total">
-              <h2>Total de despesas</h2>
-              {resumo ? (
-                <>
-                  <p className="quantia">{formatoReal.format(resumo.total_em_centavos / 100)}</p>
-                  <div className="rodape-total">
-                    <span>{formatoMes.format(new Date(mes + '-01T12:00:00'))}</span>
-                    <span>{resumo.lancamentos.length} {resumo.lancamentos.length === 1 ? 'compra' : 'compras'}</span>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <p className="sem-resultado">{carregando ? 'Calculando total…' : 'Aguardando análise'}</p>
-                  <p className="rodape-total">O total aparece aqui após a análise do arquivo.</p>
-                </>
-              )}
-            </div>
-          </section>
-        )}
       </div>
+
+      <div role="status" className={carregando ? 'status-consulta' : 'somente-leitor'}>
+        {carregando ? 'Analisando lançamentos…' : resultado && 'Consulta concluída.'}
+      </div>
+      {!arquivo && <Exemplo onUsar={usarExemplo} />}
 
       {emComparacao && comparacao && (
         <ComparacaoMensal
@@ -600,20 +709,23 @@ export default function App() {
 
       {!emComparacao && resumo && (
         <>
-          <GraficoCategorias
-            subtotais={resumo.totais_por_categoria}
-            total={resumo.total_em_centavos}
-            tipo={tipoGrafico}
-            onTipoChange={setTipoGrafico}
-            categoriaSelecionada={categoriaSelecionada}
-            onSelecionarCategoria={selecionarCategoria}
-          />
+          <Indicadores resumo={resumo} mes={mes} />
           <AvisosImportacao erros={resumo.erros} />
-          <TabelaLancamentos
-            lancamentos={resumo.lancamentos}
-            categoriaSelecionada={categoriaSelecionada}
-            onLimparCategoria={() => setCategoriaSelecionada(null)}
-          />
+          <div className="detalhes-resumo">
+            <GraficoCategorias
+              subtotais={resumo.totais_por_categoria}
+              total={resumo.total_em_centavos}
+              tipo={tipoGrafico}
+              onTipoChange={setTipoGrafico}
+              categoriaSelecionada={categoriaSelecionada}
+              onSelecionarCategoria={selecionarCategoria}
+            />
+            <TabelaLancamentos
+              lancamentos={resumo.lancamentos}
+              categoriaSelecionada={categoriaSelecionada}
+              onLimparCategoria={() => setCategoriaSelecionada(null)}
+            />
+          </div>
         </>
       )}
     </main>

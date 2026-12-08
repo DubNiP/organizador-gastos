@@ -30,7 +30,9 @@ Abra [http://localhost:5173](http://localhost:5173) ou use o endereço que apare
 
 ## Testar com o CSV de exemplo
 
-Na aba **Resumo**, clique em **Baixar CSV de exemplo**. Selecione o arquivo baixado, escolha **dezembro de 2026** e clique em **Analisar**. O total deve ser **R$ 232,65**.
+Na aba **Resumo**, clique em **Usar dados de exemplo**. O painel abre em **dezembro de 2026** e mostra um total de **R$ 232,65**. Para testar o upload manual, clique em **Baixar CSV de exemplo** e envie o arquivo baixado.
+
+![Painel Resumo com os gastos de exemplo de dezembro de 2026](docs/painel-resumo.png)
 
 Em **Comparar**, escolha **Meses consecutivos** para ver de 2 a 13 meses até o mês de referência. Para escolher dois meses específicos, use **Mês a mês** e preencha o campo **Mês para comparar**.
 
