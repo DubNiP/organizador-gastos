@@ -85,7 +85,7 @@ const formatoPercentual = new Intl.NumberFormat('pt-BR', {
   maximumFractionDigits: 1,
 })
 
-const coresCategorias = ['#293f30', '#74723c', '#526879', '#8e5650', '#80618c']
+const coresCategorias = ['#293f30', '#74723c', '#526879', '#8e5650', '#80618c', '#456d62']
 const tiposGrafico = [
   ['barras', 'Barras'],
   ['pizza', 'Pizza'],
@@ -236,11 +236,13 @@ function passoDaEscala(maiorValor) {
   return Math.ceil(fator * magnitude)
 }
 
-function ComparacaoMensal({ meses, tipo, metrica, onTipoChange, onMetricaChange }) {
+function ComparacaoMensal({ meses, referencia, tipo, metrica, onTipoChange, onMetricaChange }) {
   const porQuantidade = metrica === 'quantidade'
   const maiorValor = Math.max(0, ...meses.map((item) => item[metrica]))
   const passo = passoDaEscala(maiorValor)
   const topo = passo * 2
+  const periodos = meses.map((item) =>
+    `${String(item.ano).padStart(4, '0')}-${String(item.mes).padStart(2, '0')}`)
   const pontos = meses.map((item, indice) => ({
     x: ((indice + 0.5) / meses.length) * 100,
     y: item.quantidade > 0 ? 100 - (item[metrica] / topo) * 100 : null,
@@ -274,83 +276,85 @@ function ComparacaoMensal({ meses, tipo, metrica, onTipoChange, onMetricaChange 
         )}
       </div>
 
-      <div
-        key={`${tipo}:${metrica}`}
-        className={maiorValor > 0
-          ? 'comparacao-grafico comparacao-com-eixo grafico-visualizacao'
-          : 'comparacao-grafico grafico-visualizacao'}
-        style={{ '--periodos': meses.length }}
-      >
-        {maiorValor > 0 && (
-          <>
-            <div className="comparacao-eixo" aria-hidden="true">
-              {[topo, passo, 0].map((marca) => <span key={marca}>{formatarEixo(marca)}</span>)}
-            </div>
+      <div className="comparacao-rolagem">
+        <div
+          key={`${tipo}:${metrica}`}
+          className={maiorValor > 0
+            ? 'comparacao-grafico comparacao-com-eixo grafico-visualizacao'
+            : 'comparacao-grafico grafico-visualizacao'}
+          style={{ '--periodos': meses.length }}
+        >
+          {maiorValor > 0 && (
+            <>
+              <div className="comparacao-eixo" aria-hidden="true">
+                {[topo, passo, 0].map((marca) => <span key={marca}>{formatarEixo(marca)}</span>)}
+              </div>
 
-            <div className="comparacao-desenho" aria-hidden="true">
-              {tipo === 'linhas' && pontos.slice(1).map((fim, indice) => {
-                const inicio = pontos[indice]
-                if (inicio.y === null || fim.y === null) return null
+              <div className="comparacao-desenho" aria-hidden="true">
+                {tipo === 'linhas' && pontos.slice(1).map((fim, indice) => {
+                  const inicio = pontos[indice]
+                  if (inicio.y === null || fim.y === null) return null
 
-                const contorno = [
-                  `${inicio.x}% ${inicio.y - 0.8}%`,
-                  `${fim.x}% ${fim.y - 0.8}%`,
-                  `${fim.x}% ${fim.y + 0.8}%`,
-                  `${inicio.x}% ${inicio.y + 0.8}%`,
-                ].join(', ')
+                  const contorno = [
+                    `${inicio.x}% ${inicio.y - 0.8}%`,
+                    `${fim.x}% ${fim.y - 0.8}%`,
+                    `${fim.x}% ${fim.y + 0.8}%`,
+                    `${inicio.x}% ${inicio.y + 0.8}%`,
+                  ].join(', ')
 
-                return (
+                  return (
+                    <span
+                      key={indice}
+                      className="comparacao-segmento"
+                      style={{ clipPath: `polygon(${contorno})` }}
+                    />
+                  )
+                })}
+
+                {pontos.map(({ x, y }, indice) => y !== null && (
                   <span
                     key={indice}
-                    className="comparacao-segmento"
-                    style={{ clipPath: `polygon(${contorno})` }}
+                    className={tipo === 'colunas' ? 'comparacao-coluna' : 'comparacao-ponto'}
+                    data-referencia={periodos[indice] === referencia || undefined}
+                    style={{ left: `${x}%`, '--altura': `${100 - y}%` }}
                   />
-                )
-              })}
+                ))}
+              </div>
+            </>
+          )}
 
-              {pontos.map(({ x, y }, indice) => y !== null && (
-                <span
-                  key={indice}
-                  className={tipo === 'colunas' ? 'comparacao-coluna' : 'comparacao-ponto'}
-                  data-referencia={indice === pontos.length - 1 || undefined}
-                  style={{ left: `${x}%`, '--altura': `${100 - y}%` }}
-                />
-              ))}
-            </div>
-          </>
-        )}
+          <ul className="comparacao-legenda" role="list">
+            {meses.map(({ ano, total_em_centavos, quantidade }, indice) => {
+              const periodo = periodos[indice]
+              const dataMes = new Date(periodo + '-01T12:00:00')
+              const nomeMes = formatoNomeMes.format(dataMes)
 
-        <ul className="comparacao-legenda" role="list">
-          {meses.map(({ ano, mes, total_em_centavos, quantidade }, indice) => {
-            const periodo = `${String(ano).padStart(4, '0')}-${String(mes).padStart(2, '0')}`
-            const dataMes = new Date(periodo + '-01T12:00:00')
-            const nomeMes = formatoNomeMes.format(dataMes)
-
-            return (
-              <li key={periodo} className={indice === meses.length - 1 ? 'mes-referencia' : undefined}>
-                <time dateTime={periodo}>
-                  <span className="rotulo-mes-completo">{nomeMes}</span>
-                  <abbr className="rotulo-mes-compacto" title={nomeMes}>
-                    {formatoMesAbreviado.format(dataMes)}
-                  </abbr>{' '}
-                  <small>{ano}</small>
-                </time>
-                {quantidade === 0 ? (
-                  <span className="mes-sem-dados">
-                    <span className="rotulo-mes-completo">Sem lançamentos</span>
-                    <span className="rotulo-mes-compacto">Sem dados</span>
-                  </span>
-                ) : (
-                  <strong className="comparacao-valor">
-                    {porQuantidade
-                      ? `${quantidade} ${quantidade === 1 ? 'compra' : 'compras'}`
-                      : formatoReal.format(total_em_centavos / 100).replace('\u00a0', ' ')}
-                  </strong>
-                )}
-              </li>
-            )
-          })}
-        </ul>
+              return (
+                <li key={periodo} className={periodo === referencia ? 'mes-referencia' : undefined}>
+                  <time dateTime={periodo}>
+                    <span className="rotulo-mes-completo">{nomeMes}</span>
+                    <abbr className="rotulo-mes-compacto" title={nomeMes}>
+                      {formatoMesAbreviado.format(dataMes)}
+                    </abbr>{' '}
+                    <small>{ano}</small>
+                  </time>
+                  {quantidade === 0 ? (
+                    <span className="mes-sem-dados">
+                      <span className="rotulo-mes-completo">Sem lançamentos</span>
+                      <span className="rotulo-mes-compacto">Sem dados</span>
+                    </span>
+                  ) : (
+                    <strong className="comparacao-valor">
+                      {porQuantidade
+                        ? `${quantidade} ${quantidade === 1 ? 'compra' : 'compras'}`
+                        : formatoReal.format(total_em_centavos / 100).replace('\u00a0', ' ')}
+                    </strong>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </div>
       </div>
     </section>
   )
@@ -361,6 +365,9 @@ export default function App() {
   const [aba, setAba] = useState('resumo')
   const [resumo, setResumo] = useState(null)
   const [comparacao, setComparacao] = useState(null)
+  const [modoComparacao, setModoComparacao] = useState('intervalo')
+  const [quantidadeMeses, setQuantidadeMeses] = useState('5')
+  const [mesComparacao, setMesComparacao] = useState('2026-11')
   const [tipoComparacao, setTipoComparacao] = useState('colunas')
   const [metricaComparacao, setMetricaComparacao] = useState('total_em_centavos')
   const [tipoGrafico, setTipoGrafico] = useState('barras')
@@ -386,6 +393,20 @@ export default function App() {
 
     const arquivo = new FormData(evento.currentTarget)
     const [ano, numeroDoMes] = mes.split('-')
+    const parametros = new URLSearchParams({ ano, mes: numeroDoMes })
+    if (emComparacao) {
+      if (modoComparacao === 'mes-a-mes') {
+        if (mesComparacao === mes) {
+          setErro({ aba, mensagem: 'Escolha dois meses diferentes.' })
+          return
+        }
+        const [outroAno, outroMes] = mesComparacao.split('-')
+        parametros.set('ano_comparacao', outroAno)
+        parametros.set('mes_comparacao', outroMes)
+      } else {
+        parametros.set('quantidade_meses', quantidadeMeses)
+      }
+    }
 
     const salvarResultado = emComparacao ? setComparacao : setResumo
     salvarResultado(null)
@@ -394,7 +415,7 @@ export default function App() {
     setCarregando(true)
 
     try {
-      const resposta = await fetch(`/${aba}?ano=${ano}&mes=${numeroDoMes}`, {
+      const resposta = await fetch(`/${aba}?${parametros}`, {
         method: 'POST',
         body: arquivo,
       })
@@ -484,6 +505,56 @@ export default function App() {
                 />
               </div>
 
+              {emComparacao && (
+                <div className="periodos-consulta">
+                  <div>
+                    <label htmlFor="modo-comparacao">Comparar por</label>
+                    <select
+                      id="modo-comparacao"
+                      value={modoComparacao}
+                      onChange={(evento) => {
+                        setModoComparacao(evento.target.value)
+                        limparResposta()
+                      }}
+                    >
+                      <option value="intervalo">Meses consecutivos</option>
+                      <option value="mes-a-mes">Mês a mês</option>
+                    </select>
+                  </div>
+                  {modoComparacao === 'intervalo' ? (
+                    <div>
+                      <label htmlFor="quantidade-meses">Quantidade de meses</label>
+                      <select
+                        id="quantidade-meses"
+                        value={quantidadeMeses}
+                        onChange={(evento) => {
+                          setQuantidadeMeses(evento.target.value)
+                          limparResposta()
+                        }}
+                      >
+                        {Array.from({ length: 12 }, (_, indice) => indice + 2).map((quantidade) => (
+                          <option key={quantidade} value={quantidade}>{quantidade}</option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : (
+                    <div>
+                      <label htmlFor="mes-comparacao">Mês para comparar</label>
+                      <input
+                        id="mes-comparacao"
+                        type="month"
+                        value={mesComparacao}
+                        onChange={(evento) => {
+                          setMesComparacao(evento.target.value)
+                          limparResposta()
+                        }}
+                        required
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
               <button type="submit">
                 {carregando ? 'Consultando…' : emComparacao ? 'Comparar meses' : 'Analisar'}
                 <span aria-hidden="true">→</span>
@@ -519,6 +590,7 @@ export default function App() {
       {emComparacao && comparacao && (
         <ComparacaoMensal
           meses={comparacao.meses}
+          referencia={mes}
           tipo={tipoComparacao}
           metrica={metricaComparacao}
           onTipoChange={setTipoComparacao}

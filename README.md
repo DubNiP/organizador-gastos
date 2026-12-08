@@ -32,7 +32,7 @@ Abra [http://localhost:5173](http://localhost:5173) ou use o endereço que apare
 
 Na aba **Resumo**, clique em **Baixar CSV de exemplo**. Selecione o arquivo baixado, escolha **dezembro de 2026** e clique em **Analisar**. O total deve ser **R$ 232,65**.
 
-Para ver os cinco meses do exemplo, abra **Comparar**, mantenha dezembro de 2026 e clique em **Comparar meses**.
+Em **Comparar**, escolha **Meses consecutivos** para ver de 2 a 13 meses até o mês de referência. Para escolher dois meses específicos, use **Mês a mês** e preencha o campo **Mês para comparar**.
 
 ## Usar seu próprio CSV
 

@@ -1,4 +1,4 @@
-from main import analisar_gastos
+from main import analisar_gastos, categorizar
 
 
 linhas = [
@@ -20,10 +20,23 @@ assert all(item["categoria"] == "Alimentação" for item in itens_dezembro)
 total_novembro, itens_novembro, erros_novembro, subtotais_novembro = analisar_gastos(linhas, 2026, 11)
 
 assert total_novembro == 1200
-assert subtotais_novembro == {"Sem categoria": 1200}
+assert subtotais_novembro == {"Saúde": 1200}
 assert len(itens_novembro) == 1
 assert erros_novembro == erros_dezembro
-assert all(item["categoria"] == "Sem categoria" for item in itens_novembro)
+assert all(item["categoria"] == "Saúde" for item in itens_novembro)
 
 
-print("Os dois testes passaram.")
+casos_categorizacao = {
+    "SUPERMERCADO CENTRO": "Alimentação",
+    "Passagem-de-ônibus": "Transporte",
+    "Conta de água": "Moradia e contas",
+    "Consulta médica - café": "Saúde",
+    "Material escolar": "Educação",
+    "Ingresso de cinema": "Lazer",
+    "Mercadoria diversa": "Sem categoria",
+    "Farmácia e padaria": "Sem categoria",
+}
+for descricao, categoria in casos_categorizacao.items():
+    assert categorizar(descricao) == categoria, descricao
+
+print("Testes de análise e categorização passaram.")

@@ -1,4 +1,52 @@
+import re
+import unicodedata
 from datetime import date
+
+
+TERMOS_POR_CATEGORIA = {
+    "Alimentação": (
+        "mercado", "supermercado", "hortifruti", "atacarejo", "padaria", "restaurante",
+        "lanchonete", "cafe", "cafe da manha", "almoco", "jantar", "ifood",
+    ),
+    "Transporte": (
+        "transporte", "uber", "onibus", "metro", "estacionamento", "pedagio",
+        "combustivel", "gasolina", "posto de gasolina", "passagem de onibus",
+    ),
+    "Moradia e contas": (
+        "aluguel", "condominio", "luz", "energia", "agua", "internet",
+        "conta de luz", "conta de agua", "botijao de gas",
+    ),
+    "Saúde": (
+        "farmacia", "drogaria", "medicamento", "consulta", "hospital",
+        "dentista", "exame", "consulta medica", "plano de saude",
+    ),
+    "Educação": (
+        "escola", "faculdade", "curso", "livraria", "livro", "papelaria",
+        "mensalidade escolar", "material escolar",
+    ),
+    "Lazer": (
+        "cinema", "teatro", "show", "streaming", "netflix", "spotify",
+        "jogo", "parque", "ingresso de cinema",
+    ),
+}
+
+
+def categorizar(descricao):
+    normalizada = unicodedata.normalize("NFKD", descricao.casefold())
+    sem_acentos = "".join(caractere for caractere in normalizada if not unicodedata.combining(caractere))
+    palavras = re.findall(r"[^\W_]+", sem_acentos)
+    termos = set(palavras)
+    for tamanho in (2, 3):
+        termos.update(" ".join(palavras[i:i + tamanho]) for i in range(len(palavras) - tamanho + 1))
+
+    pontuacoes = {
+        categoria: sum(len(termo.split()) ** 2 for termo in termos.intersection(regras))
+        for categoria, regras in TERMOS_POR_CATEGORIA.items()
+    }
+    melhor_pontuacao = max(pontuacoes.values())
+    candidatas = [categoria for categoria, pontos in pontuacoes.items() if pontos == melhor_pontuacao]
+    return candidatas[0] if melhor_pontuacao and len(candidatas) == 1 else "Sem categoria"
+
 
 def erro(erros,n,m):
     erros.append({
@@ -49,12 +97,8 @@ def analisar_gastos(lancamento,ano,mes):
             erro(erros,n,"zero não pode")
             continue
 
-        categoria = "Sem categoria"
-        if "mercado" in descricao.lower():
-            categoria = "Alimentação"
-    
-
         if data_convertida.year == ano and data_convertida.month == mes:
+            categoria = categorizar(descricao)
             total += custo
             totais_por_categoria[categoria] = totais_por_categoria.get(categoria, 0)+custo
             lancamentos_do_mes.append({
