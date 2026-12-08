@@ -84,6 +84,7 @@ label { display: block; margin-bottom: 0.38rem; font-size: 1.22rem; font-weight:
 input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .dica { margin-top: 0.4rem; color: #675343; font-size: 0.9rem; }
 .dica code { font-size: 0.85em; }
+.csv-exemplo { display: inline-block; margin-top: 0.55rem; color: var(--verde); font-size: 0.95rem; text-underline-offset: 0.16em; }
 .somente-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 label[for="mes"] { margin-top: 1.4rem; }
 input[type="month"] {
@@ -409,6 +410,28 @@ tbody tr:last-child td { border-bottom: 0; }
 
   .painel-comparar label[for="mes"] { margin-top: 0; }
   .painel-comparar button { margin-top: 1.85rem; gap: 1rem; }
+}
+
+.avisos-importacao {
+  margin-top: 1rem;
+  padding: 0.25rem 1rem;
+  border: 1px solid #ac8358;
+  border-radius: 0.65rem;
+  background: #f2e4ce;
+  color: #593b20;
+}
+
+.avisos-importacao summary {
+  padding: 0.65rem 0;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.avisos-importacao ul {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.2rem 0 0.8rem;
+  padding-left: 1.35rem;
 }
 
 @keyframes revelar-resultado {

@@ -7,6 +7,23 @@ const formatoReal = new Intl.NumberFormat('pt-BR', {
 
 const formatoMes = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' })
 
+function AvisosImportacao({ erros }) {
+  if (erros.length === 0) return null
+
+  return (
+    <details className="avisos-importacao">
+      <summary>
+        {erros.length} {erros.length === 1 ? 'linha rejeitada' : 'linhas rejeitadas'} no CSV
+      </summary>
+      <ul>
+        {erros.map(({ Linha: linha, motivo }) => (
+          <li key={linha}><strong>Linha {linha}</strong> · {motivo}</li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
 function TabelaLancamentos({ lancamentos, categoriaSelecionada, onLimparCategoria }) {
   const itensVisiveis = categoriaSelecionada === null
     ? lancamentos
@@ -448,6 +465,9 @@ export default function App() {
                   />
                 </div>
                 <p id="formato-csv" className={nomeArquivo ? "somente-leitor" : "dica"}>Colunas: <code>data;descricao;valor</code></p>
+                <a className="csv-exemplo" href={`${import.meta.env.BASE_URL}gastos-exemplo.csv`} download="gastos-exemplo.csv">
+                  Baixar CSV de exemplo
+                </a>
               </div>
 
               <div>
@@ -516,6 +536,7 @@ export default function App() {
             categoriaSelecionada={categoriaSelecionada}
             onSelecionarCategoria={selecionarCategoria}
           />
+          <AvisosImportacao erros={resumo.erros} />
           <TabelaLancamentos
             lancamentos={resumo.lancamentos}
             categoriaSelecionada={categoriaSelecionada}
