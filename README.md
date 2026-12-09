@@ -38,6 +38,10 @@ Em **Comparar**, escolha **Meses consecutivos** para ver de 2 a 13 meses até o 
 
 ## Usar seu próprio CSV
 
+Escolha o arquivo e clique em **Importar CSV**. Os gastos válidos e os avisos são gravados no `gastos.db`, que a API cria na primeira execução. Reenviar um arquivo com o mesmo conteúdo mantém os totais.
+
+Para consultar os gastos já importados, selecione o mês e clique em **Consultar mês** no Resumo ou **Comparar meses** na aba Comparar. O botão **Usar dados de exemplo** abre uma consulta separada do histórico.
+
 Salve o arquivo em UTF-8 com este formato:
 
 ```csv

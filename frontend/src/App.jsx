@@ -473,6 +473,9 @@ export default function App() {
   const [tipoGrafico, setTipoGrafico] = useState('barras')
   const [categoriaSelecionada, setCategoriaSelecionada] = useState(null)
   const [arquivo, setArquivo] = useState(null)
+  const [modoExemplo, setModoExemplo] = useState(false)
+  const [importacao, setImportacao] = useState(null)
+  const campoArquivo = useRef(null)
   const [erro, setErro] = useState('')
   const [carregando, setCarregando] = useState(false)
   const consultaAtual = useRef(null)
@@ -502,7 +505,7 @@ export default function App() {
     setCategoriaSelecionada((atual) => atual === categoria ? null : categoria)
   }
 
-  async function consultar(arquivoSelecionado, periodo, segundoMes = mesComparacao) {
+  async function consultar(periodo, segundoMes = mesComparacao, exemplo = modoExemplo, arquivoSelecionado = null) {
     cancelarConsulta()
     const [ano, numeroDoMes] = periodo.split('-')
     const parametros = new URLSearchParams({ ano, mes: numeroDoMes })
@@ -520,8 +523,6 @@ export default function App() {
       }
     }
 
-    const corpo = new FormData()
-    corpo.append('arquivo', arquivoSelecionado)
     const controle = new AbortController()
     consultaAtual.current = controle
     const salvarResultado = emComparacao ? setComparacao : setResumo
@@ -529,11 +530,33 @@ export default function App() {
     setCategoriaSelecionada(null)
     setCarregando(true)
     try {
-      const resposta = await fetch(`/${aba}?${parametros}`, {
-        method: 'POST',
-        body: corpo,
-        signal: controle.signal,
-      })
+      if (arquivoSelecionado) {
+        const corpo = new FormData()
+        corpo.append('arquivo', arquivoSelecionado)
+        const resposta = await fetch('/importacoes', {
+          method: 'POST',
+          body: corpo,
+          signal: controle.signal,
+        })
+        const dados = await resposta.json()
+        if (controle.signal.aborted) return
+        if (!resposta.ok) {
+          setErro(typeof dados?.detail === 'string' ? dados.detail : 'Não foi possível importar o CSV.')
+          return
+        }
+        setImportacao(dados)
+        setArquivo(null)
+        campoArquivo.current.value = ''
+      }
+
+      const opcoes = { signal: controle.signal }
+      if (exemplo) {
+        const corpo = new FormData()
+        corpo.append('arquivo', new File([csvExemplo], nomeExemplo, { type: 'text/csv' }))
+        opcoes.method = 'POST'
+        opcoes.body = corpo
+      }
+      const resposta = await fetch(`/${aba}?${parametros}`, opcoes)
       const dados = await resposta.json().catch(() => null)
       if (controle.signal.aborted) return
       if (!resposta.ok || !dados) {
@@ -552,17 +575,17 @@ export default function App() {
 
   function analisar(evento) {
     evento.preventDefault()
-    if (arquivo && mes) consultar(arquivo, mes)
+    if (mes) consultar(mes, mesComparacao, modoExemplo, arquivo)
   }
 
   function usarExemplo() {
-    const exemplo = new File([csvExemplo], nomeExemplo, { type: 'text/csv' })
     limparResposta()
-    setArquivo(exemplo)
+    setModoExemplo(true)
+    setImportacao(null)
     setMes(mesExemplo)
     const segundoMes = mesComparacao && mesComparacao !== mesExemplo ? mesComparacao : penultimoMesExemplo
     if (emComparacao && modoComparacao === 'mes-a-mes') setMesComparacao(segundoMes)
-    consultar(exemplo, mesExemplo, segundoMes)
+    consultar(mesExemplo, segundoMes, true)
   }
 
   return (
@@ -599,18 +622,20 @@ export default function App() {
                 <label htmlFor="arquivo">Arquivo CSV</label>
                 <div className="seletor-arquivo">
                   <span className="icone-upload" aria-hidden="true" />
-                  <span className="nome-arquivo" id="nome-arquivo">{arquivo?.name || 'Escolher arquivo'}</span>
+                  <span className="nome-arquivo" id="nome-arquivo">{arquivo?.name ?? (modoExemplo ? nomeExemplo : 'Escolher arquivo')}</span>
                   <input
                     id="arquivo"
                     name="arquivo"
                     type="file"
                     accept=".csv,text/csv"
-                    aria-describedby={arquivo ? 'nome-arquivo' : undefined}
+                    aria-describedby={arquivo || modoExemplo ? 'nome-arquivo' : undefined}
+                    ref={campoArquivo}
                     onChange={(evento) => {
                       setArquivo(evento.target.files[0] ?? null)
+                      setModoExemplo(false)
+                      setImportacao(null)
                       limparResposta()
                     }}
-                    required={!arquivo}
                   />
                 </div>
                 <a className="csv-exemplo" href={urlExemplo} download={nomeExemplo}>
@@ -682,8 +707,8 @@ export default function App() {
                 </div>
               )}
 
-              <button type="submit" disabled={!arquivo || carregando}>
-                {carregando ? 'Consultando…' : emComparacao ? 'Comparar meses' : 'Analisar'}
+              <button type="submit" disabled={carregando}>
+                {carregando ? 'Consultando…' : arquivo ? 'Importar CSV' : emComparacao ? 'Comparar meses' : 'Consultar mês'}
               </button>
             </div>
           </fieldset>
@@ -694,7 +719,26 @@ export default function App() {
       <div role="status" className={carregando ? 'status-consulta' : 'somente-leitor'}>
         {carregando ? 'Analisando lançamentos…' : resultado && 'Consulta concluída.'}
       </div>
-      {!arquivo && <Exemplo onUsar={usarExemplo} />}
+      {modoExemplo && (
+        <p className="status-consulta">
+          Dados de exemplo ·{' '}
+          <button type="button" className="limpar-filtro" onClick={() => {
+            limparResposta()
+            setModoExemplo(false)
+          }}>
+            Voltar ao histórico
+          </button>
+        </p>
+      )}
+      {importacao && (
+        <>
+          <p className="status-consulta" role="status">
+            {importacao.importado ? 'CSV incluído no histórico.' : 'Esse CSV já está no histórico.'}
+          </p>
+          <AvisosImportacao erros={importacao.erros} />
+        </>
+      )}
+      {!arquivo && !modoExemplo && !resultado && !carregando && !erro && !importacao && <Exemplo onUsar={usarExemplo} />}
 
       {emComparacao && comparacao && (
         <ComparacaoMensal

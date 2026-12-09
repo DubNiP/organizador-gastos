@@ -55,12 +55,10 @@ def erro(erros,n,m):
     })
 
 
-def analisar_gastos(lancamento,ano,mes):
+def validar_lancamentos(lancamento):
 
-    total=0
-    lancamentos_do_mes = []
+    gastos_validos = []
     erros = []
-    totais_por_categoria = {}
 
     for n,linha in enumerate(lancamento[1:],start=2):
 
@@ -97,21 +95,34 @@ def analisar_gastos(lancamento,ano,mes):
             erro(erros,n,"zero não pode")
             continue
 
-        if data_convertida.year == ano and data_convertida.month == mes:
-            categoria = categorizar(descricao)
-            total += custo
-            totais_por_categoria[categoria] = totais_por_categoria.get(categoria, 0)+custo
-            lancamentos_do_mes.append({
-                "data": data,
-                "descricao": descricao,
-                "categoria": categoria,
-                "valor_em_centavos": custo
-            })
 
 
+        gastos_validos.append({
+            "data": data,
+            "descricao": descricao,
+            "categoria": categorizar(descricao),
+            "valor_em_centavos": custo,
+        })
+    return gastos_validos, erros
 
+
+def analisar_gastos(lancamento, ano, mes):
+    gastos_validos, erros = validar_lancamentos(lancamento)
+    periodo = f"{ano:04d}-{mes:02d}-"
+    lancamentos_do_mes = [gasto for gasto in gastos_validos if gasto["data"].startswith(periodo)]
+    total, totais_por_categoria = somar_gastos(lancamentos_do_mes)
     return total, lancamentos_do_mes, erros, totais_por_categoria
 
+
+def somar_gastos(gastos):
+    total = 0
+    totais_por_categoria = {}
+    for gasto in gastos:
+        valor = gasto["valor_em_centavos"]
+        categoria = gasto["categoria"]
+        total += valor
+        totais_por_categoria[categoria] = totais_por_categoria.get(categoria, 0) + valor
+    return total, totais_por_categoria
 
 
 if __name__ == "__main__":
