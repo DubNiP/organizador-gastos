@@ -33,13 +33,20 @@ function normalizarBusca(texto) {
   return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim()
 }
 
-function TabelaLancamentos({ lancamentos, categoriaSelecionada, onLimparCategoria }) {
+function TabelaLancamentos({ lancamentos, categoriaSelecionada, onLimparCategoria, onSalvarCategoria }) {
   const [busca, setBusca] = useState('')
+  const [edicao, setEdicao] = useState(null)
   const termo = normalizarBusca(busca)
   const temFiltros = Boolean(categoriaSelecionada || termo)
   const itensVisiveis = lancamentos.filter((item) =>
     (!categoriaSelecionada || item.categoria === categoriaSelecionada)
     && normalizarBusca(item.descricao).includes(termo))
+
+  async function confirmarEdicao() {
+    setEdicao({ ...edicao, salvando: true, erro: '' })
+    const mensagem = await onSalvarCategoria(edicao)
+    setEdicao(mensagem ? { ...edicao, erro: mensagem } : null)
+  }
 
   return (
     <section id="lancamentos-do-mes" className="lancamentos" aria-labelledby="titulo-lancamentos">
@@ -87,10 +94,62 @@ function TabelaLancamentos({ lancamentos, categoriaSelecionada, onLimparCategori
             </thead>
             <tbody>
               {itensVisiveis.map((item, indice) => (
-                <tr key={indice}>
+                <tr key={item.id ?? indice}>
                   <td className="descricao">{item.descricao}</td>
                   <td className="data">{formatarData(item.data)}</td>
-                  <td className="categoria"><span data-categoria={item.categoria}>{item.categoria}</span></td>
+                  <td className="categoria">
+                    {edicao && edicao.id === item.id ? (
+                      <>
+                        <select
+                          aria-label={`Categoria de ${item.descricao}`}
+                          value={edicao.categoria}
+                          disabled={edicao.salvando}
+                          onChange={(evento) => setEdicao({ ...edicao, categoria: evento.target.value, erro: '' })}
+                        >
+                          {categoriasDisponiveis.map((categoria) => (
+                            <option key={categoria} value={categoria}>
+                              {categoria}
+                            </option>
+                          ))}
+                        </select>{' '}
+                        <button
+                          type="button"
+                          className="limpar-filtro"
+                          onClick={confirmarEdicao}
+                          disabled={edicao.salvando}
+                        >
+                          {edicao.salvando ? 'Salvando…' : 'Salvar'}
+                        </button>{' '}
+                        <button
+                          type="button"
+                          className="limpar-filtro"
+                          onClick={() => setEdicao(null)}
+                          disabled={edicao.salvando}
+                        >
+                          Cancelar
+                        </button>
+                        {edicao.erro && <p role="alert">{edicao.erro}</p>}
+                      </>
+                    ) : (
+                      <>
+                        <span data-categoria={item.categoria}>{item.categoria}</span>
+                        {Number.isInteger(item.id) && (
+                          <>
+                            {' '}
+                            <button
+                              type="button"
+                              className="limpar-filtro"
+                              aria-label={`Editar categoria de ${item.descricao}`}
+                              onClick={() => setEdicao({ id: item.id, categoria: item.categoria })}
+                              disabled={edicao?.salvando}
+                            >
+                              Editar categoria
+                            </button>
+                          </>
+                        )}
+                      </>
+                    )}
+                  </td>
                   <td className="valor">{formatoReal.format(item.valor_em_centavos / 100)}</td>
                 </tr>
               ))}
@@ -215,6 +274,16 @@ function GraficoCategorias({
     </section>
   )
 }
+
+const categoriasDisponiveis = [
+  'Alimentação',
+  'Transporte',
+  'Moradia e contas',
+  'Saúde',
+  'Educação',
+  'Lazer',
+  'Sem categoria',
+]
 
 const abas = [
   ['resumo', 'Resumo'],
@@ -478,9 +547,14 @@ export default function App() {
   const campoArquivo = useRef(null)
   const [erro, setErro] = useState('')
   const [carregando, setCarregando] = useState(false)
+  const [revisaoSugestoes, setRevisaoSugestoes] = useState(null)
   const consultaAtual = useRef(null)
   const emComparacao = aba === 'comparar'
   const resultado = emComparacao ? comparacao : resumo
+  const podeSugerirCategorias =
+    !modoExemplo &&
+    resumo !== null &&
+    resumo.lancamentos.some((gasto) => gasto.categoria === 'Sem categoria')
 
   useEffect(() => () => consultaAtual.current?.abort(), [])
 
@@ -488,6 +562,7 @@ export default function App() {
     consultaAtual.current?.abort()
     setCarregando(false)
     setErro('')
+    setRevisaoSugestoes(null)
   }
 
   function limparComparacao() {
@@ -571,6 +646,114 @@ export default function App() {
     } finally {
       if (!controle.signal.aborted) setCarregando(false)
     }
+  }
+
+  async function buscarSugestoes() {
+    cancelarConsulta()
+    const [ano, numeroDoMes] = mes.split('-')
+    const parametros = new URLSearchParams({ ano, mes: numeroDoMes })
+    const controle = new AbortController()
+    consultaAtual.current = controle
+    setRevisaoSugestoes({ carregando: true })
+
+    try {
+      const resposta = await fetch(`/sugestoes-categoria?${parametros}`, {
+        method: 'POST',
+        signal: controle.signal,
+      })
+      const dados = await resposta.json().catch(() => null)
+      if (controle.signal.aborted) return
+      if (!resposta.ok || !Array.isArray(dados?.sugestoes)) {
+        setRevisaoSugestoes({
+          erro: typeof dados?.detail === 'string'
+            ? dados.detail
+            : 'Não foi possível buscar sugestões. Tente novamente.',
+        })
+        return
+      }
+      setRevisaoSugestoes({ itens: dados.sugestoes })
+    } catch {
+      if (!controle.signal.aborted) {
+        setRevisaoSugestoes({ erro: 'Não foi possível conectar à API. Tente novamente.' })
+      }
+    }
+  }
+
+  async function salvarCategoria(edicao) {
+    cancelarConsulta()
+    const controle = new AbortController()
+    consultaAtual.current = controle
+    setCarregando(true)
+
+    try {
+      const resposta = await fetch(`/gastos/${edicao.id}/categoria`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ categoria: edicao.categoria }),
+        signal: controle.signal,
+      })
+      const dados = await resposta.json().catch(() => null)
+      if (controle.signal.aborted) return
+      if (!resposta.ok || dados?.atualizados !== 1) {
+        return typeof dados?.detail === 'string'
+          ? dados.detail
+          : 'Não foi possível salvar a categoria. Tente novamente.'
+      }
+      await consultar(mes)
+    } catch {
+      if (!controle.signal.aborted) return 'Não foi possível conectar à API. Tente novamente.'
+    } finally {
+      if (!controle.signal.aborted) setCarregando(false)
+    }
+  }
+
+  async function aplicarSugestoes() {
+    const itens = revisaoSugestoes.itens
+    consultaAtual.current?.abort()
+    const controle = new AbortController()
+    consultaAtual.current = controle
+    setRevisaoSugestoes({ itens, salvando: true })
+
+    try {
+      const resposta = await fetch('/categorias', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(itens),
+        signal: controle.signal,
+      })
+      const dados = await resposta.json().catch(() => null)
+      if (controle.signal.aborted) return
+      if (!resposta.ok || dados?.atualizados !== itens.length) {
+        setRevisaoSugestoes({
+          itens,
+          erro: typeof dados?.detail === 'string'
+            ? dados.detail
+            : 'Não foi possível aplicar as sugestões. Tente novamente.',
+        })
+        return
+      }
+      await consultar(mes)
+    } catch {
+      if (!controle.signal.aborted) {
+        setRevisaoSugestoes({ itens, erro: 'Não foi possível conectar à API. Tente novamente.' })
+      }
+    }
+  }
+
+  function alterarSugestao(id, categoria) {
+    setRevisaoSugestoes((atual) => ({
+      ...atual,
+      itens: atual.itens.map((item) =>
+        item.id === id ? { ...item, categoria } : item
+      ),
+    }))
+  }
+
+  function descartarSugestao(id) {
+    setRevisaoSugestoes((atual) => {
+      const itens = atual.itens.filter((item) => item.id !== id)
+      return itens.length ? { ...atual, itens } : null
+    })
   }
 
   function analisar(evento) {
@@ -754,6 +937,72 @@ export default function App() {
       {!emComparacao && resumo && (
         <>
           <Indicadores resumo={resumo} mes={mes} />
+          {podeSugerirCategorias && (
+            <div>
+              <button
+                type="button"
+                className="usar-exemplo"
+                onClick={buscarSugestoes}
+                disabled={carregando || revisaoSugestoes?.carregando || revisaoSugestoes?.salvando}
+              >
+                {revisaoSugestoes?.carregando ? 'Buscando sugestões…' : 'Sugerir categorias'}
+              </button>
+              <p role="status">
+                {revisaoSugestoes?.erro || (revisaoSugestoes?.itens && (
+                  revisaoSugestoes.itens.length
+                    ? `Sugestões encontradas: ${revisaoSugestoes.itens.length}.`
+                    : 'Nenhuma sugestão encontrada.'
+                ))}
+              </p>
+              {revisaoSugestoes?.itens?.length > 0 && (
+                <>
+                  <ul>
+                    {revisaoSugestoes.itens.map((sugestao) => {
+                      const gasto = resumo.lancamentos.find(
+                        (item) => item.id === sugestao.id
+                      )
+                      const descricao = gasto?.descricao ?? `Gasto ${sugestao.id}`
+
+                      return (
+                        <li key={sugestao.id}>
+                          {descricao}{' — '}
+                          <select
+                            aria-label={`Categoria de ${descricao}`}
+                            value={sugestao.categoria}
+                            disabled={revisaoSugestoes.salvando}
+                            onChange={(evento) => alterarSugestao(sugestao.id, evento.target.value)}
+                          >
+                            {categoriasDisponiveis.map((categoria) => (
+                              <option key={categoria} value={categoria}>
+                                {categoria}
+                              </option>
+                            ))}
+                          </select>{' '}
+                          <button
+                            type="button"
+                            className="limpar-filtro"
+                            onClick={() => descartarSugestao(sugestao.id)}
+                            disabled={revisaoSugestoes.salvando}
+                            aria-label="Descartar sugestão"
+                          >
+                            ×
+                          </button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                  <button
+                    type="button"
+                    className="usar-exemplo"
+                    onClick={aplicarSugestoes}
+                    disabled={revisaoSugestoes.salvando}
+                  >
+                    {revisaoSugestoes.salvando ? 'Aplicando…' : 'Aplicar sugestões'}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
           <AvisosImportacao erros={resumo.erros} />
           <div className="detalhes-resumo">
             <GraficoCategorias
@@ -768,6 +1017,7 @@ export default function App() {
               lancamentos={resumo.lancamentos}
               categoriaSelecionada={categoriaSelecionada}
               onLimparCategoria={() => setCategoriaSelecionada(null)}
+              onSalvarCategoria={salvarCategoria}
             />
           </div>
         </>

@@ -1,5 +1,7 @@
 # Organizador de gastos pessoais
 
+Importe gastos de arquivos CSV, consulte o histórico por mês e compare despesas por valor ou quantidade. A interface usa React, a API usa FastAPI e o histórico fica no SQLite.
+
 ## Como rodar
 
 Você precisa de Python 3 com `venv`, Node.js 24 e pnpm.
@@ -14,11 +16,11 @@ python3 -m venv .venv
 .venv/bin/python -m uvicorn api:app --host 127.0.0.1 --port 8000
 ```
 
-Se você já clonou o projeto, comece na pasta `organizador-gastos` pelo comando `python3 -m venv .venv`. Deixe a API rodando.
+Se você já clonou o projeto, entre na pasta `organizador-gastos` e comece pelo comando `python3 -m venv .venv`. Deixe a API rodando.
 
 **Terminal 2 — interface**
 
-Abra outro terminal na pasta `organizador-gastos` e rode:
+Na raiz do projeto, rode:
 
 ```bash
 cd frontend
@@ -26,25 +28,47 @@ pnpm install
 pnpm dev
 ```
 
-Abra [http://localhost:5173](http://localhost:5173) ou use o endereço que aparecer no terminal.
+Abra [http://localhost:5173](http://localhost:5173) ou o endereço que aparecer no terminal.
 
 ## Testar com o CSV de exemplo
 
-Na aba **Resumo**, clique em **Usar dados de exemplo**. O painel abre em **dezembro de 2026** e mostra um total de **R$ 232,65**. Para testar o upload manual, clique em **Baixar CSV de exemplo** e envie o arquivo baixado.
+Na aba **Resumo**, clique em **Usar dados de exemplo**. O painel abre em **dezembro de 2026** e mostra **R$ 232,65** em três lançamentos. O exemplo tem uma consulta separada do histórico.
 
 ![Painel Resumo com os gastos de exemplo de dezembro de 2026](docs/painel-resumo.png)
 
-Em **Comparar**, escolha **Meses consecutivos** para ver de 2 a 13 meses até o mês de referência. Para escolher dois meses específicos, use **Mês a mês** e preencha o campo **Mês para comparar**.
+Em **Comparar**, escolha de **2 a 13 meses consecutivos** ou use **Mês a mês** para selecionar dois meses específicos. O gráfico pode mostrar valor gasto ou quantidade de compras.
 
 ## Usar seu próprio CSV
-
-Escolha o arquivo e clique em **Importar CSV**. Os gastos válidos e os avisos são gravados no `gastos.db`, que a API cria na primeira execução. Reenviar um arquivo com o mesmo conteúdo mantém os totais.
-
-Para consultar os gastos já importados, selecione o mês e clique em **Consultar mês** no Resumo ou **Comparar meses** na aba Comparar. O botão **Usar dados de exemplo** abre uma consulta separada do histórico.
 
 Salve o arquivo em UTF-8 com este formato:
 
 ```csv
 data;descricao;valor
 2026-12-03;Mercado do bairro;143,25
+```
+
+Escolha o arquivo e clique em **Importar CSV**. A API cria o `gastos.db` na primeira execução e registra os gastos válidos e os avisos. Reenviar um arquivo com o mesmo conteúdo mantém os totais. Para consultar o histórico, escolha o mês e clique em **Consultar mês** ou **Comparar meses**.
+
+## Sugestões de categoria com IA
+
+No Resumo, clique em **Sugerir categorias** quando houver gastos em **Sem categoria**. Revise a lista, troque ou descarte sugestões e clique em **Aplicar sugestões** para salvar. Para corrigir uma categoria já salva, use **Editar categoria** na tabela de lançamentos.
+
+Para habilitar as sugestões, instale o SDK e configure sua própria chave no terminal da API, antes de iniciar o Uvicorn:
+
+```bash
+.venv/bin/python -m pip install google-genai
+read -rsp "Chave do Gemini: " GEMINI_API_KEY
+export GEMINI_API_KEY
+```
+
+## Avaliação das sugestões
+
+Avaliei **120 descrições fictícias** que as regras do app deixaram em **Sem categoria**. O Gemini acertou **119 de 120 casos (99,2%)**. Classificou corretamente os **96 casos com pistas suficientes** e manteve **23 de 24 descrições vagas** em **Sem categoria**.
+
+Para reproduzir a avaliação, use o terminal com a chave configurada e indique um caminho novo para o CSV de resultados:
+
+```bash
+.venv/bin/python avaliar_lote.py avaliacao/teste_ampliado.csv \
+  --tamanho-lote 10 \
+  --saida /tmp/organizador-avaliacao.csv
 ```

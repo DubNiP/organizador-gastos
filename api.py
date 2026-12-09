@@ -1,10 +1,13 @@
 from contextlib import asynccontextmanager
 from hashlib import sha256
 
-from fastapi import FastAPI, HTTPException, UploadFile
+from fastapi import FastAPI, HTTPException, UploadFile, Body
+from pydantic import BaseModel, Field
 
-from banco import consultar_gastos_mes, consultar_totais_mensais, inicializar_banco, salvar_importacao
-from main import analisar_gastos, somar_gastos, validar_lancamentos
+from banco import aplicar_categorias, consultar_gastos_mes, consultar_totais_mensais, inicializar_banco, salvar_importacao
+from main import TERMOS_POR_CATEGORIA, analisar_gastos, somar_gastos, validar_lancamentos
+
+CATEGORIAS_VALIDAS = {*TERMOS_POR_CATEGORIA, "Sem categoria"}
 
 
 @asynccontextmanager
@@ -125,3 +128,81 @@ def importar_csv(arquivo: UploadFile):
         avisos,
     )
     return {"importado": importado, "erros": avisos}
+
+
+
+@app.post("/sugestoes-categoria")
+def sugerir_categorias_do_mes(ano: int, mes: int):
+    validar_mes(mes)
+
+    gastos = consultar_gastos_mes(ano, mes)
+    entradas = [
+        {"id": gasto["id"], "descricao": gasto["descricao"]}
+        for gasto in gastos
+        if gasto["categoria"] == "Sem categoria"
+    ]
+
+    if not entradas:
+        return {"sugestoes": []}
+
+    from classificacao_ia import sugerir_categorias
+
+    try:
+        por_id = sugerir_categorias(entradas)
+    except Exception as erro:
+        codigo = getattr(erro, "status_code", None) or getattr(erro, "code", None)
+        mensagens = {
+            429: "O limite de uso da IA foi atingido. Tente novamente mais tarde.",
+            503: "A IA está temporariamente indisponível. Tente novamente mais tarde.",
+        }
+        if codigo not in mensagens:
+            raise
+        raise HTTPException(status_code=codigo, detail=mensagens[codigo]) from erro
+
+    return {
+        "sugestoes": [
+            {"id": id_gasto, "categoria": categoria}
+            for id_gasto, categoria in por_id.items()
+            if categoria != "Sem categoria"
+        ]
+    }
+
+
+class AlteracaoCategoria(BaseModel):
+    id: int = Field(strict=True, gt=0)
+    categoria: str
+
+
+@app.patch("/categorias")
+def atualizar_categorias(alteracoes: list[AlteracaoCategoria]):
+    ids = {item.id for item in alteracoes}
+    if len(ids) != len(alteracoes):
+        raise HTTPException(status_code=422, detail="Há IDs repetidos na lista.")
+
+    for item in alteracoes:
+        if item.categoria not in CATEGORIAS_VALIDAS:
+            raise HTTPException(status_code=422, detail="Categoria inválida.")
+
+    try:
+        quantidade = aplicar_categorias([item.model_dump() for item in alteracoes])
+    except ValueError as erro:
+        raise HTTPException(status_code=409, detail=str(erro)) from erro
+
+    return {"atualizados": quantidade}
+
+
+
+@app.patch("/gastos/{gasto_id}/categoria")
+def editar_categoria(gasto_id: int, categoria: str = Body(embed=True)):
+    if categoria not in CATEGORIAS_VALIDAS:
+        raise HTTPException(status_code=422, detail="Categoria inválida.")
+
+    try:
+        quantidade = aplicar_categorias(
+            [{"id": gasto_id, "categoria": categoria}],
+            sem_categoria=False,
+        )
+    except ValueError as erro:
+        raise HTTPException(status_code=404, detail="Gasto não encontrado.") from erro
+
+    return {"atualizados": quantidade}

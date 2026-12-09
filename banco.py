@@ -72,7 +72,7 @@ def consultar_gastos_mes(ano, mes):
         conexao.row_factory = sqlite3.Row
         cursor = conexao.execute(
             """
-            SELECT data, descricao, categoria, valor_em_centavos
+            SELECT id, data, descricao, categoria, valor_em_centavos
             FROM gastos
             WHERE data LIKE ?
             ORDER BY data, id
@@ -95,6 +95,23 @@ def consultar_totais_mensais(periodos):
             periodos,
         )
         return {mes: (total, quantidade) for mes, total, quantidade in linhas}
+
+
+def aplicar_categorias(alteracoes,*,sem_categoria=True):
+
+    consulta = "UPDATE gastos SET categoria = ? WHERE id = ?"
+
+    if sem_categoria:
+        consulta += " AND categoria = 'Sem categoria'"
+
+    with closing(sqlite3.connect(pasta_projeto / "gastos.db")) as conexao:
+        with conexao:
+            cursor = conexao.executemany(consulta,[(item["categoria"], item["id"]) for item in alteracoes],)
+
+            if cursor.rowcount != len(alteracoes):
+                raise ValueError("Um ou mais gastos já não estão disponíveis para revisão.")
+
+    return cursor.rowcount
 
 
 if __name__ == "__main__":

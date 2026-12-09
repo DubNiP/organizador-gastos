@@ -1,6 +1,7 @@
 from main import TERMOS_POR_CATEGORIA
 from google import genai
 from google.genai import types
+import json
 
 
 PROMPT = """Classifique o gasto usando somente a descrição fornecida.
@@ -24,7 +25,7 @@ def sugerir_categoria(descricao, chamar_modelo):
     return validar_resposta(resposta)
 
 
-def chamar_ia(prompt, descricao):
+def chamar_ia(prompt, descricao, *, formato_resposta=None):
 
     opcoes = types.HttpOptions(
         timeout=20_000,
@@ -36,6 +37,7 @@ def chamar_ia(prompt, descricao):
             model="gemini-3.5-flash-lite",
             system_instruction=prompt,
             input=descricao,
+            response_format=formato_resposta,
         )
 
     texto = resposta.output_text
@@ -43,3 +45,51 @@ def chamar_ia(prompt, descricao):
         raise ValueError("A IA não devolveu texto.")
 
     return texto
+
+
+def sugerir_categorias(entradas):
+    if not entradas:
+        return {}
+
+    formato = {
+        "type": "text",
+        "mime_type": "application/json",
+        "schema": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "integer"},
+                    "categoria": {
+                        "type": "string",
+                        "enum": [*TERMOS_POR_CATEGORIA, "Sem categoria"],
+                    },
+                },
+                "required": ["id", "categoria"],
+            },
+        },
+    }
+
+    prompt = (
+        "Classifique cada gasto usando somente a descrição fornecida. "
+        "Devolva uma categoria para cada ID recebido e preserve os IDs. "
+        "Considere abreviações com pistas claras. "
+        "Se faltarem pistas para escolher uma categoria, use Sem categoria."
+    )
+
+    resposta = chamar_ia(
+        prompt,
+        json.dumps(entradas, ensure_ascii=False),
+        formato_resposta=formato,
+    )
+    sugestoes = json.loads(resposta)
+
+    ids_esperados = sorted(entrada["id"] for entrada in entradas)
+    ids_recebidos = sorted(item["id"] for item in sugestoes)
+    if ids_recebidos != ids_esperados:
+        raise ValueError("Os IDs devolvidos precisam corresponder aos IDs enviados.")
+
+    return {
+        item["id"]: validar_resposta(item["categoria"])
+        for item in sugestoes
+    }
