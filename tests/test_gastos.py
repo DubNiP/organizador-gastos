@@ -1,4 +1,4 @@
-from main import analisar_gastos, categorizar
+from backend.main import analisar_gastos, categorizar
 
 
 linhas = [

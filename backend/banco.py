@@ -2,11 +2,12 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-pasta_projeto = Path(__file__).resolve().parent
+pasta_backend = Path(__file__).resolve().parent
+pasta_projeto = pasta_backend.parent
 
 
 def inicializar_banco():
-    schema = (pasta_projeto / "schema.sql").read_text(encoding="utf-8")
+    schema = (pasta_backend / "schema.sql").read_text(encoding="utf-8")
 
     with closing(sqlite3.connect(pasta_projeto / "gastos.db")) as conexao:
         conexao.execute("PRAGMA foreign_keys = ON")

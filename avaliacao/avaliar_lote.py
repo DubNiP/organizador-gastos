@@ -5,8 +5,8 @@ from contextlib import nullcontext
 from pathlib import Path
 from time import perf_counter
 
-from classificacao_ia import sugerir_categorias, validar_resposta
-from main import categorizar
+from backend.classificacao_ia import sugerir_categorias, validar_resposta
+from backend.main import categorizar
 
 
 CAMPOS_RESULTADO = ("id", "descricao", "categoria_esperada", "categoria_sugerida")

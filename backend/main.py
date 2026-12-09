@@ -1,6 +1,7 @@
 import re
 import unicodedata
 from datetime import date
+from pathlib import Path
 
 
 TERMOS_POR_CATEGORIA = {
@@ -126,8 +127,8 @@ def somar_gastos(gastos):
 
 
 if __name__ == "__main__":
-    with open("gastos.csv", "r", encoding="utf-8") as g:
-        linhas = g.read().splitlines()
+    arquivo = Path(__file__).resolve().parents[1] / "exemplos" / "gastos.csv"
+    linhas = arquivo.read_text(encoding="utf-8").splitlines()
 
     for mes, nome_mes in [(12, "dezembro"), (11, "novembro")]:
         total, itens, erros, subtotais = analisar_gastos(linhas, 2026, mes)

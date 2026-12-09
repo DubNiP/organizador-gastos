@@ -1,7 +1,7 @@
 import csv
 
-from classificacao_ia import chamar_ia, sugerir_categoria
-from main import categorizar
+from backend.classificacao_ia import chamar_ia, sugerir_categoria
+from backend.main import categorizar
 
 with open("avaliacao/amostra.csv", encoding="utf-8", newline="") as arquivo:
     amostra = csv.DictReader(arquivo, delimiter=";")

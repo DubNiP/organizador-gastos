@@ -1,4 +1,4 @@
-from main import TERMOS_POR_CATEGORIA
+from .main import TERMOS_POR_CATEGORIA
 from google import genai
 from google.genai import types
 import json

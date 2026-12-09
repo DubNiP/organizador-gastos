@@ -1,6 +1,6 @@
 import csv
 
-from main import categorizar
+from backend.main import categorizar
 
 total = 0
 acertos = 0

@@ -4,8 +4,8 @@ from hashlib import sha256
 from fastapi import FastAPI, HTTPException, UploadFile, Body
 from pydantic import BaseModel, Field
 
-from banco import aplicar_categorias, consultar_gastos_mes, consultar_totais_mensais, inicializar_banco, salvar_importacao
-from main import TERMOS_POR_CATEGORIA, analisar_gastos, somar_gastos, validar_lancamentos
+from .banco import aplicar_categorias, consultar_gastos_mes, consultar_totais_mensais, inicializar_banco, salvar_importacao
+from .main import TERMOS_POR_CATEGORIA, analisar_gastos, somar_gastos, validar_lancamentos
 
 CATEGORIAS_VALIDAS = {*TERMOS_POR_CATEGORIA, "Sem categoria"}
 
@@ -145,7 +145,7 @@ def sugerir_categorias_do_mes(ano: int, mes: int):
     if not entradas:
         return {"sugestoes": []}
 
-    from classificacao_ia import sugerir_categorias
+    from .classificacao_ia import sugerir_categorias
 
     try:
         por_id = sugerir_categorias(entradas)

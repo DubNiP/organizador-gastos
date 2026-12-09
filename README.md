@@ -13,7 +13,7 @@ git clone https://github.com/DubNiP/organizador-gastos.git
 cd organizador-gastos
 python3 -m venv .venv
 .venv/bin/python -m pip install fastapi uvicorn python-multipart
-.venv/bin/python -m uvicorn api:app --host 127.0.0.1 --port 8000
+.venv/bin/python -m uvicorn backend.api:app --host 127.0.0.1 --port 8000
 ```
 
 Se você já clonou o projeto, entre na pasta `organizador-gastos` e comece pelo comando `python3 -m venv .venv`. Deixe a API rodando.
@@ -68,7 +68,13 @@ Avaliei **120 descrições fictícias** que as regras do app deixaram em **Sem c
 Para reproduzir a avaliação, use o terminal com a chave configurada e indique um caminho novo para o CSV de resultados:
 
 ```bash
-.venv/bin/python avaliar_lote.py avaliacao/teste_ampliado.csv \
+.venv/bin/python -m avaliacao.avaliar_lote avaliacao/teste_ampliado.csv \
   --tamanho-lote 10 \
   --saida /tmp/organizador-avaliacao.csv
 ```
+
+## Testes
+
+Para rodar a versão de terminal com o CSV em `exemplos/gastos.csv`, use `python3 -m backend.main` na raiz do projeto.
+
+Na raiz do projeto, rode `python3 -m tests.test_gastos` para conferir as regras de validação e categorização.
