@@ -10,7 +10,7 @@ export default defineConfig({
       '/comparar': 'http://127.0.0.1:8000',
       '/sugestoes-categoria': 'http://127.0.0.1:8000',
       '/categorias': 'http://127.0.0.1:8000',
-      '/gastos': 'http://127.0.0.1:8000',
+      '/gastos/': 'http://127.0.0.1:8000',
     },
   },
 })

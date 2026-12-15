@@ -1,7 +1,7 @@
-from .main import TERMOS_POR_CATEGORIA
-from google import genai
-from google.genai import types
 import json
+import os
+
+from .main import TERMOS_POR_CATEGORIA
 
 
 PROMPT = """Classifique o gasto usando somente a descrição fornecida.
@@ -12,7 +12,13 @@ Se a descrição for genérica ou houver mais de uma categoria plausível
 sem pistas para escolher entre elas, responda Sem categoria."""
 
 
+class ConfiguracaoIAError(RuntimeError):
+    """A configuração local ainda não permite consultar o modelo."""
+
+
 def validar_resposta(resposta):
+    if not isinstance(resposta, str):
+        raise ValueError("A categoria precisa ser um texto.")
     categoria = resposta.strip()
 
     if categoria in TERMOS_POR_CATEGORIA or categoria == "Sem categoria":
@@ -20,12 +26,20 @@ def validar_resposta(resposta):
 
     raise ValueError(f"Categoria inválida retornada pelo modelo: {categoria!r}")
 
+
 def sugerir_categoria(descricao, chamar_modelo):
     resposta = chamar_modelo(PROMPT, descricao)
     return validar_resposta(resposta)
 
 
 def chamar_ia(prompt, descricao, *, formato_resposta=None):
+    if not (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")):
+        raise ConfiguracaoIAError("Configure a chave do Gemini no terminal da API e reinicie o servidor.")
+    try:
+        from google import genai
+        from google.genai import types
+    except ImportError as erro:
+        raise ConfiguracaoIAError("Instale o pacote google-genai no ambiente da API para usar as sugestões.") from erro
 
     opcoes = types.HttpOptions(
         timeout=20_000,
@@ -84,12 +98,17 @@ def sugerir_categorias(entradas):
     )
     sugestoes = json.loads(resposta)
 
-    ids_esperados = sorted(entrada["id"] for entrada in entradas)
-    ids_recebidos = sorted(item["id"] for item in sugestoes)
-    if ids_recebidos != ids_esperados:
-        raise ValueError("Os IDs devolvidos precisam corresponder aos IDs enviados.")
+    if not isinstance(sugestoes, list):
+        raise ValueError("Era esperada uma lista de sugestões.")
 
-    return {
-        item["id"]: validar_resposta(item["categoria"])
-        for item in sugestoes
-    }
+    por_id = {}
+    for item in sugestoes:
+        if not isinstance(item, dict) or type(item.get("id")) is not int:
+            raise ValueError("Sugestão sem ID inteiro.")
+        if item["id"] in por_id:
+            raise ValueError("A IA repetiu um ID.")
+        por_id[item["id"]] = validar_resposta(item.get("categoria"))
+
+    if por_id.keys() != {entrada["id"] for entrada in entradas}:
+        raise ValueError("Os IDs devolvidos precisam corresponder aos IDs enviados.")
+    return por_id

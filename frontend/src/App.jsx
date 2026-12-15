@@ -1,171 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
+import ComparacaoMensal from './ComparacaoMensal'
+import Importacoes, { ComprovanteImportacao } from './Importacoes'
+import { AvisosImportacao, RevisaoCategorias, TabelaLancamentos } from './Lancamentos'
+import { formatoReal, formatoMes, formatoPercentual, formatarData } from './formatos'
 import csvExemplo from '../public/gastos-exemplo.csv?raw'
-
-const formatoReal = new Intl.NumberFormat('pt-BR', {
-  style: 'currency',
-  currency: 'BRL',
-})
-
-const formatoMes = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' })
-
-function formatarData(data) {
-  return data.split('-').reverse().join('/')
-}
-
-function AvisosImportacao({ erros }) {
-  if (erros.length === 0) return null
-
-  return (
-    <details className="avisos-importacao">
-      <summary>
-        {erros.length} {erros.length === 1 ? 'linha rejeitada' : 'linhas rejeitadas'} no CSV
-      </summary>
-      <ul>
-        {erros.map(({ Linha: linha, motivo }) => (
-          <li key={linha}><strong>Linha {linha}</strong> · {motivo}</li>
-        ))}
-      </ul>
-    </details>
-  )
-}
-
-function normalizarBusca(texto) {
-  return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim()
-}
-
-function TabelaLancamentos({ lancamentos, categoriaSelecionada, onLimparCategoria, onSalvarCategoria }) {
-  const [busca, setBusca] = useState('')
-  const [edicao, setEdicao] = useState(null)
-  const termo = normalizarBusca(busca)
-  const temFiltros = Boolean(categoriaSelecionada || termo)
-  const itensVisiveis = lancamentos.filter((item) =>
-    (!categoriaSelecionada || item.categoria === categoriaSelecionada)
-    && normalizarBusca(item.descricao).includes(termo))
-
-  async function confirmarEdicao() {
-    setEdicao({ ...edicao, salvando: true, erro: '' })
-    const mensagem = await onSalvarCategoria(edicao)
-    setEdicao(mensagem ? { ...edicao, erro: mensagem } : null)
-  }
-
-  return (
-    <section id="lancamentos-do-mes" className="lancamentos" aria-labelledby="titulo-lancamentos">
-      <div className="cabecalho-lancamentos">
-        <h2 id="titulo-lancamentos">Lançamentos do mês</h2>
-        <label className="busca-lancamentos">
-          <span className="somente-leitor">Buscar por descrição</span>
-          <input
-            type="search"
-            value={busca}
-            placeholder="Buscar por descrição"
-            onChange={(evento) => setBusca(evento.target.value)}
-          />
-        </label>
-      </div>
-      <div className={temFiltros ? 'filtro-lancamentos' : 'somente-leitor'}>
-        <p role="status">
-          {temFiltros && (
-            <>
-              {categoriaSelecionada && <strong>{categoriaSelecionada} · </strong>}
-              {itensVisiveis.length} {itensVisiveis.length === 1 ? 'lançamento' : 'lançamentos'}
-            </>
-          )}
-        </p>
-        {categoriaSelecionada && (
-          <button type="button" className="limpar-filtro" onClick={onLimparCategoria}>
-            Limpar categoria
-          </button>
-        )}
-      </div>
-      <div className="lista-lancamentos" key={`${categoriaSelecionada ?? ''}:${termo}`}>
-        {itensVisiveis.length === 0 ? (
-          <p className="vazio">
-            {lancamentos.length ? 'Nenhum lançamento corresponde aos filtros.' : 'Nenhum lançamento neste mês.'}
-          </p>
-        ) : (
-          <table aria-labelledby="titulo-lancamentos">
-            <thead>
-              <tr>
-                <th scope="col">Descrição</th>
-                <th scope="col">Data</th>
-                <th scope="col">Categoria</th>
-                <th scope="col">Valor</th>
-              </tr>
-            </thead>
-            <tbody>
-              {itensVisiveis.map((item, indice) => (
-                <tr key={item.id ?? indice}>
-                  <td className="descricao">{item.descricao}</td>
-                  <td className="data">{formatarData(item.data)}</td>
-                  <td className="categoria">
-                    {edicao && edicao.id === item.id ? (
-                      <>
-                        <select
-                          aria-label={`Categoria de ${item.descricao}`}
-                          value={edicao.categoria}
-                          disabled={edicao.salvando}
-                          onChange={(evento) => setEdicao({ ...edicao, categoria: evento.target.value, erro: '' })}
-                        >
-                          {categoriasDisponiveis.map((categoria) => (
-                            <option key={categoria} value={categoria}>
-                              {categoria}
-                            </option>
-                          ))}
-                        </select>{' '}
-                        <button
-                          type="button"
-                          className="limpar-filtro"
-                          onClick={confirmarEdicao}
-                          disabled={edicao.salvando}
-                        >
-                          {edicao.salvando ? 'Salvando…' : 'Salvar'}
-                        </button>{' '}
-                        <button
-                          type="button"
-                          className="limpar-filtro"
-                          onClick={() => setEdicao(null)}
-                          disabled={edicao.salvando}
-                        >
-                          Cancelar
-                        </button>
-                        {edicao.erro && <p role="alert">{edicao.erro}</p>}
-                      </>
-                    ) : (
-                      <>
-                        <span data-categoria={item.categoria}>{item.categoria}</span>
-                        {Number.isInteger(item.id) && (
-                          <>
-                            {' '}
-                            <button
-                              type="button"
-                              className="limpar-filtro"
-                              aria-label={`Editar categoria de ${item.descricao}`}
-                              onClick={() => setEdicao({ id: item.id, categoria: item.categoria })}
-                              disabled={edicao?.salvando}
-                            >
-                              Editar categoria
-                            </button>
-                          </>
-                        )}
-                      </>
-                    )}
-                  </td>
-                  <td className="valor">{formatoReal.format(item.valor_em_centavos / 100)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-    </section>
-  )
-}
-
-const formatoPercentual = new Intl.NumberFormat('pt-BR', {
-  style: 'percent',
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-})
 
 const coresCategorias = ['#353532', '#545451', '#70706c', '#8a8a86', '#a3a39f', '#bdbdb9', '#d6d6d1']
 const tiposGrafico = [
@@ -275,207 +113,11 @@ function GraficoCategorias({
   )
 }
 
-const categoriasDisponiveis = [
-  'Alimentação',
-  'Transporte',
-  'Moradia e contas',
-  'Saúde',
-  'Educação',
-  'Lazer',
-  'Sem categoria',
-]
-
 const abas = [
   ['resumo', 'Resumo'],
   ['comparar', 'Comparar'],
+  ['importacoes', 'Importações'],
 ]
-
-const tiposComparacao = [
-  ['colunas', 'Colunas'],
-  ['linhas', 'Linhas'],
-]
-const metricasComparacao = [
-  ['total_em_centavos', 'Valor gasto'],
-  ['quantidade', 'Quantidade de compras'],
-]
-const formatoNomeMes = new Intl.DateTimeFormat('pt-BR', { month: 'long' })
-const formatoMesAbreviado = new Intl.DateTimeFormat('pt-BR', { month: 'short' })
-
-function SeletorComparacao({ nome, rotulo, opcoes, selecionado, onChange }) {
-  return (
-    <fieldset className="seletor-grafico">
-      <legend className="somente-leitor">{rotulo}</legend>
-      {opcoes.map(([valor, texto]) => (
-        <label key={valor}>
-          <input
-            className="somente-leitor"
-            type="radio"
-            name={nome}
-            value={valor}
-            checked={selecionado === valor}
-            onChange={() => onChange(valor)}
-          />
-          <span>{texto}</span>
-        </label>
-      ))}
-    </fieldset>
-  )
-}
-
-function passoDaEscala(maiorValor) {
-  const alvo = Math.max(1, maiorValor / 2)
-  const magnitude = 10 ** Math.floor(Math.log10(alvo))
-  const fator = [1, 2, 2.5, 5, 10].find((fator) => fator * magnitude >= alvo)
-  return Math.ceil(fator * magnitude)
-}
-
-function ComparacaoMensal({ meses, referencia, tipo, metrica, onTipoChange, onMetricaChange }) {
-  const porQuantidade = metrica === 'quantidade'
-  const maiorValor = Math.max(0, ...meses.map((item) => item[metrica]))
-  const passo = passoDaEscala(maiorValor)
-  const topo = passo * 2
-  const periodos = meses.map((item) =>
-    `${String(item.ano).padStart(4, '0')}-${String(item.mes).padStart(2, '0')}`)
-  const pontos = meses.map((item, indice) => ({
-    x: ((indice + 0.5) / meses.length) * 100,
-    y: item.quantidade > 0 ? 100 - (item[metrica] / topo) * 100 : null,
-  }))
-
-  const indiceReferencia = periodos.indexOf(referencia)
-  const indiceBase = indiceReferencia === 0 ? meses.length - 1 : 0
-  const referenciaComDados = meses[indiceReferencia]
-  const base = meses[indiceBase]
-  const podeComparar = referenciaComDados?.quantidade > 0 && base.quantidade > 0
-  const nomeBase = formatoMes.format(new Date(periodos[indiceBase] + '-01T12:00:00'))
-  const nomeReferencia = formatoMes.format(new Date(referencia + '-01T12:00:00'))
-
-  function resumirVariacao() {
-    if (!podeComparar) return 'A variação exige lançamentos nos dois meses comparados.'
-    const diferenca = referenciaComDados[metrica] - base[metrica]
-    const medida = porQuantidade ? 'A quantidade de compras' : 'O gasto'
-    if (diferenca === 0) return `${medida} foi igual nos dois meses.`
-    const variacao = Math.abs(diferenca)
-    const valor = porQuantidade
-      ? `${variacao} ${variacao === 1 ? 'compra' : 'compras'}`
-      : formatoReal.format(variacao / 100)
-    return `${medida} ${diferenca > 0 ? 'aumentou' : 'diminuiu'} em ${valor} (${formatoPercentual.format(variacao / base[metrica])}).`
-  }
-
-  function formatarEixo(valor) {
-    return porQuantidade ? String(valor) : formatoReal.format(valor / 100)
-  }
-
-  return (
-    <section className="grafico-categorias comparacao-mensal" aria-labelledby="titulo-comparacao">
-      <div className="cabecalho-grafico">
-        <h2 id="titulo-comparacao">Comparação mensal</h2>
-        {maiorValor > 0 && (
-          <div className="controles-comparacao">
-            <SeletorComparacao
-              nome="tipo-comparacao"
-              rotulo="Tipo de gráfico mensal"
-              opcoes={tiposComparacao}
-              selecionado={tipo}
-              onChange={onTipoChange}
-            />
-            <SeletorComparacao
-              nome="metrica-comparacao"
-              rotulo="Medida da comparação"
-              opcoes={metricasComparacao}
-              selecionado={metrica}
-              onChange={onMetricaChange}
-            />
-          </div>
-        )}
-      </div>
-
-      <div className="variacao-comparacao" aria-live="polite">
-        <p>De {nomeBase} para {nomeReferencia}</p>
-        <strong key={metrica}>{resumirVariacao()}</strong>
-      </div>
-      <div className="comparacao-rolagem" role="region" aria-label="Gráfico da comparação mensal" tabIndex={0}>
-        <div
-          key={`${tipo}:${metrica}`}
-          className={maiorValor > 0
-            ? 'comparacao-grafico comparacao-com-eixo grafico-visualizacao'
-            : 'comparacao-grafico grafico-visualizacao'}
-          style={{ '--periodos': meses.length }}
-        >
-          {maiorValor > 0 && (
-            <>
-              <div className="comparacao-eixo" aria-hidden="true">
-                {[topo, passo, 0].map((marca) => <span key={marca}>{formatarEixo(marca)}</span>)}
-              </div>
-
-              <div className="comparacao-desenho" aria-hidden="true">
-                {tipo === 'linhas' && pontos.slice(1).map((fim, indice) => {
-                  const inicio = pontos[indice]
-                  if (inicio.y === null || fim.y === null) return null
-
-                  const contorno = [
-                    `${inicio.x}% ${inicio.y - 0.8}%`,
-                    `${fim.x}% ${fim.y - 0.8}%`,
-                    `${fim.x}% ${fim.y + 0.8}%`,
-                    `${inicio.x}% ${inicio.y + 0.8}%`,
-                  ].join(', ')
-
-                  return (
-                    <span
-                      key={indice}
-                      className="comparacao-segmento"
-                      style={{ clipPath: `polygon(${contorno})` }}
-                    />
-                  )
-                })}
-
-                {pontos.map(({ x, y }, indice) => y !== null && (
-                  <span
-                    key={indice}
-                    className={tipo === 'colunas' ? 'comparacao-coluna' : 'comparacao-ponto'}
-                    data-referencia={periodos[indice] === referencia || undefined}
-                    style={{ left: `${x}%`, '--altura': `${100 - y}%` }}
-                  />
-                ))}
-              </div>
-            </>
-          )}
-
-          <ul className="comparacao-legenda" role="list">
-            {meses.map(({ ano, total_em_centavos, quantidade }, indice) => {
-              const periodo = periodos[indice]
-              const dataMes = new Date(periodo + '-01T12:00:00')
-              const nomeMes = formatoNomeMes.format(dataMes)
-
-              return (
-                <li key={periodo} className={periodo === referencia ? 'mes-referencia' : undefined}>
-                  <time dateTime={periodo}>
-                    <span className="rotulo-mes-completo">{nomeMes}</span>
-                    <abbr className="rotulo-mes-compacto" title={nomeMes}>
-                      {formatoMesAbreviado.format(dataMes)}
-                    </abbr>{' '}
-                    <small>{ano}</small>
-                  </time>
-                  {quantidade === 0 ? (
-                    <span className="mes-sem-dados">
-                      <span className="rotulo-mes-completo">Sem lançamentos</span>
-                      <span className="rotulo-mes-compacto">Sem dados</span>
-                    </span>
-                  ) : (
-                    <strong className="comparacao-valor">
-                      {porQuantidade
-                        ? `${quantidade} ${quantidade === 1 ? 'compra' : 'compras'}`
-                        : formatoReal.format(total_em_centavos / 100).replace('\u00a0', ' ')}
-                    </strong>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-        </div>
-      </div>
-    </section>
-  )
-}
 
 const nomeExemplo = 'gastos-exemplo.csv'
 const urlExemplo = `${import.meta.env.BASE_URL}${nomeExemplo}`
@@ -529,6 +171,10 @@ function Indicadores({ resumo, mes }) {
   )
 }
 
+function idsPendentes(lancamentos) {
+  return new Set(lancamentos.filter((gasto) => gasto.categoria === 'Sem categoria').map((gasto) => gasto.id))
+}
+
 export default function App() {
   const [mes, setMes] = useState(mesExemplo)
   const [aba, setAba] = useState('resumo')
@@ -544,6 +190,8 @@ export default function App() {
   const [arquivo, setArquivo] = useState(null)
   const [modoExemplo, setModoExemplo] = useState(false)
   const [importacao, setImportacao] = useState(null)
+  const [importacaoAberta, setImportacaoAberta] = useState(null)
+  const [linhasRejeitadas, setLinhasRejeitadas] = useState([])
   const campoArquivo = useRef(null)
   const [erro, setErro] = useState('')
   const [carregando, setCarregando] = useState(false)
@@ -562,6 +210,7 @@ export default function App() {
     consultaAtual.current?.abort()
     setCarregando(false)
     setErro('')
+    setLinhasRejeitadas([])
     setRevisaoSugestoes(null)
   }
 
@@ -580,11 +229,18 @@ export default function App() {
     setCategoriaSelecionada((atual) => atual === categoria ? null : categoria)
   }
 
-  async function consultar(periodo, segundoMes = mesComparacao, exemplo = modoExemplo, arquivoSelecionado = null) {
+  async function consultar(periodo, {
+    segundoMes = mesComparacao,
+    exemplo = modoExemplo,
+    arquivoSelecionado = null,
+    destino = aba,
+    manterFiltros = false,
+    sugestoesRestantes = [],
+  } = {}) {
     cancelarConsulta()
     const [ano, numeroDoMes] = periodo.split('-')
     const parametros = new URLSearchParams({ ano, mes: numeroDoMes })
-    if (emComparacao) {
+    if (destino === 'comparar') {
       if (modoComparacao === 'mes-a-mes') {
         if (!segundoMes || segundoMes === periodo) {
           setErro('Escolha dois meses diferentes.')
@@ -600,9 +256,11 @@ export default function App() {
 
     const controle = new AbortController()
     consultaAtual.current = controle
-    const salvarResultado = emComparacao ? setComparacao : setResumo
-    salvarResultado(null)
-    setCategoriaSelecionada(null)
+    const salvarResultado = destino === 'comparar' ? setComparacao : setResumo
+    if (!manterFiltros) {
+      salvarResultado(null)
+      setCategoriaSelecionada(null)
+    }
     setCarregando(true)
     try {
       if (arquivoSelecionado) {
@@ -617,11 +275,13 @@ export default function App() {
         if (controle.signal.aborted) return
         if (!resposta.ok) {
           setErro(typeof dados?.detail === 'string' ? dados.detail : 'Não foi possível importar o CSV.')
+          setLinhasRejeitadas(dados.erros ?? [])
           return
         }
         setImportacao(dados)
         setArquivo(null)
         campoArquivo.current.value = ''
+        if (dados.arquivada) return
       }
 
       const opcoes = { signal: controle.signal }
@@ -631,18 +291,27 @@ export default function App() {
         opcoes.method = 'POST'
         opcoes.body = corpo
       }
-      const resposta = await fetch(`/${aba}?${parametros}`, opcoes)
+      const resposta = await fetch(`/${destino}?${parametros}`, opcoes)
       const dados = await resposta.json().catch(() => null)
       if (controle.signal.aborted) return
       if (!resposta.ok || !dados) {
+        salvarResultado(null)
         setErro(typeof dados?.detail === 'string'
           ? dados.detail
           : 'O serviço de análise não respondeu. Tente novamente.')
         return
       }
       salvarResultado(dados)
+      if (sugestoesRestantes.length) {
+        const pendentes = idsPendentes(dados.lancamentos)
+        const itens = sugestoesRestantes.filter((item) => pendentes.has(item.id))
+        if (itens.length) setRevisaoSugestoes({ itens })
+      }
     } catch {
-      if (!controle.signal.aborted) setErro('Não foi possível conectar à API. Tente novamente.')
+      if (!controle.signal.aborted) {
+        salvarResultado(null)
+        setErro('Não foi possível conectar à API. Tente novamente.')
+      }
     } finally {
       if (!controle.signal.aborted) setCarregando(false)
     }
@@ -671,6 +340,11 @@ export default function App() {
         })
         return
       }
+      const pendentes = idsPendentes(resumo.lancamentos)
+      if (dados.sugestoes.some((item) => !pendentes.has(item.id))) {
+        setRevisaoSugestoes({ erro: 'O histórico mudou. Consulte o mês novamente para atualizar os gastos.' })
+        return
+      }
       setRevisaoSugestoes({ itens: dados.sugestoes })
     } catch {
       if (!controle.signal.aborted) {
@@ -680,7 +354,8 @@ export default function App() {
   }
 
   async function salvarCategoria(edicao) {
-    cancelarConsulta()
+    consultaAtual.current?.abort()
+    if (!revisaoSugestoes?.itens) setRevisaoSugestoes(null)
     const controle = new AbortController()
     consultaAtual.current = controle
     setCarregando(true)
@@ -699,7 +374,9 @@ export default function App() {
           ? dados.detail
           : 'Não foi possível salvar a categoria. Tente novamente.'
       }
-      await consultar(mes)
+      setComparacao(null)
+      const sugestoesRestantes = revisaoSugestoes?.itens?.filter((item) => item.id !== edicao.id)
+      await consultar(mes, { manterFiltros: true, sugestoesRestantes })
     } catch {
       if (!controle.signal.aborted) return 'Não foi possível conectar à API. Tente novamente.'
     } finally {
@@ -732,7 +409,8 @@ export default function App() {
         })
         return
       }
-      await consultar(mes)
+      setComparacao(null)
+      await consultar(mes, { manterFiltros: true })
     } catch {
       if (!controle.signal.aborted) {
         setRevisaoSugestoes({ itens, erro: 'Não foi possível conectar à API. Tente novamente.' })
@@ -758,7 +436,8 @@ export default function App() {
 
   function analisar(evento) {
     evento.preventDefault()
-    if (mes) consultar(mes, mesComparacao, modoExemplo, arquivo)
+    setImportacao(null)
+    if (mes) consultar(mes, { arquivoSelecionado: arquivo })
   }
 
   function usarExemplo() {
@@ -768,37 +447,64 @@ export default function App() {
     setMes(mesExemplo)
     const segundoMes = mesComparacao && mesComparacao !== mesExemplo ? mesComparacao : penultimoMesExemplo
     if (emComparacao && modoComparacao === 'mes-a-mes') setMesComparacao(segundoMes)
-    consultar(mesExemplo, segundoMes, true)
+    consultar(mesExemplo, { segundoMes, exemplo: true })
+  }
+
+  function mudarAba(valor, origem = null) {
+    cancelarConsulta()
+    setImportacaoAberta(origem)
+    setImportacao(null)
+    setAba(valor)
+  }
+
+  function abrirMesDoArquivo(periodo) {
+    limparResposta()
+    setArquivo(null)
+    setImportacao(null)
+    setModoExemplo(false)
+    setAba('resumo')
+    setMes(periodo)
+    consultar(periodo, { destino: 'resumo', exemplo: false })
+  }
+
+  const cabecalho = (
+    <header className="cabecalho">
+      <h1>Organizador <em>de gastos</em></h1>
+      <fieldset className="seletor-grafico seletor-pagina">
+        <legend className="somente-leitor">Visualização de despesas</legend>
+        {abas.map(([valor, rotulo]) => (
+          <label key={valor}>
+            <input
+              className="somente-leitor"
+              type="radio"
+              name="aba-despesas"
+              value={valor}
+              checked={aba === valor}
+              disabled={carregando || revisaoSugestoes?.salvando}
+              onChange={() => mudarAba(valor)}
+            />
+            <span>{rotulo}</span>
+          </label>
+        ))}
+      </fieldset>
+    </header>
+  )
+
+  if (aba === 'importacoes') {
+    return (
+      <main className="pagina">
+        {cabecalho}
+        <Importacoes inicial={importacaoAberta} onAlterar={limparResposta} onAbrirMes={abrirMesDoArquivo} />
+      </main>
+    )
   }
 
   return (
     <main className="pagina">
-      <header className="cabecalho">
-        <h1>Organizador <em>de gastos</em></h1>
-        <fieldset className="seletor-grafico seletor-pagina">
-          <legend className="somente-leitor">Visualização de despesas</legend>
-          {abas.map(([valor, rotulo]) => (
-            <label key={valor}>
-              <input
-                className="somente-leitor"
-                type="radio"
-                name="aba-despesas"
-                value={valor}
-                checked={aba === valor}
-                onChange={() => {
-                  cancelarConsulta()
-                  setAba(valor)
-                }}
-              />
-              <span>{rotulo}</span>
-            </label>
-          ))}
-        </fieldset>
-      </header>
-
+      {cabecalho}
       <div className={emComparacao ? 'painel painel-comparar' : 'painel'}>
         <form onSubmit={analisar} className="consulta">
-          <fieldset disabled={carregando}>
+          <fieldset disabled={carregando || revisaoSugestoes?.salvando}>
             <legend className="somente-leitor">Consultar despesas</legend>
             <div className="campos-consulta">
               <div>
@@ -834,6 +540,7 @@ export default function App() {
                   value={mes}
                   onChange={(evento) => {
                     setMes(evento.target.value)
+                    setImportacao(null)
                     limparResposta()
                   }}
                   required
@@ -896,6 +603,7 @@ export default function App() {
             </div>
           </fieldset>
           {erro && <p className="erro" role="alert">{erro}</p>}
+          <AvisosImportacao erros={linhasRejeitadas} />
         </form>
       </div>
 
@@ -914,12 +622,13 @@ export default function App() {
         </p>
       )}
       {importacao && (
-        <>
-          <p className="status-consulta" role="status">
-            {importacao.importado ? 'CSV incluído no histórico.' : 'Esse CSV já está no histórico.'}
-          </p>
-          <AvisosImportacao erros={importacao.erros} />
-        </>
+        <ComprovanteImportacao
+          arquivo={importacao}
+          mes={mes}
+          bloqueado={carregando || revisaoSugestoes?.salvando}
+          onDetalhes={() => mudarAba('importacoes', importacao)}
+          onAbrirMes={abrirMesDoArquivo}
+        />
       )}
       {!arquivo && !modoExemplo && !resultado && !carregando && !erro && !importacao && <Exemplo onUsar={usarExemplo} />}
 
@@ -938,70 +647,16 @@ export default function App() {
         <>
           <Indicadores resumo={resumo} mes={mes} />
           {podeSugerirCategorias && (
-            <div>
-              <button
-                type="button"
-                className="usar-exemplo"
-                onClick={buscarSugestoes}
-                disabled={carregando || revisaoSugestoes?.carregando || revisaoSugestoes?.salvando}
-              >
-                {revisaoSugestoes?.carregando ? 'Buscando sugestões…' : 'Sugerir categorias'}
-              </button>
-              <p role="status">
-                {revisaoSugestoes?.erro || (revisaoSugestoes?.itens && (
-                  revisaoSugestoes.itens.length
-                    ? `Sugestões encontradas: ${revisaoSugestoes.itens.length}.`
-                    : 'Nenhuma sugestão encontrada.'
-                ))}
-              </p>
-              {revisaoSugestoes?.itens?.length > 0 && (
-                <>
-                  <ul>
-                    {revisaoSugestoes.itens.map((sugestao) => {
-                      const gasto = resumo.lancamentos.find(
-                        (item) => item.id === sugestao.id
-                      )
-                      const descricao = gasto?.descricao ?? `Gasto ${sugestao.id}`
-
-                      return (
-                        <li key={sugestao.id}>
-                          {descricao}{' — '}
-                          <select
-                            aria-label={`Categoria de ${descricao}`}
-                            value={sugestao.categoria}
-                            disabled={revisaoSugestoes.salvando}
-                            onChange={(evento) => alterarSugestao(sugestao.id, evento.target.value)}
-                          >
-                            {categoriasDisponiveis.map((categoria) => (
-                              <option key={categoria} value={categoria}>
-                                {categoria}
-                              </option>
-                            ))}
-                          </select>{' '}
-                          <button
-                            type="button"
-                            className="limpar-filtro"
-                            onClick={() => descartarSugestao(sugestao.id)}
-                            disabled={revisaoSugestoes.salvando}
-                            aria-label="Descartar sugestão"
-                          >
-                            ×
-                          </button>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                  <button
-                    type="button"
-                    className="usar-exemplo"
-                    onClick={aplicarSugestoes}
-                    disabled={revisaoSugestoes.salvando}
-                  >
-                    {revisaoSugestoes.salvando ? 'Aplicando…' : 'Aplicar sugestões'}
-                  </button>
-                </>
-              )}
-            </div>
+            <RevisaoCategorias
+              revisao={revisaoSugestoes}
+              lancamentos={resumo.lancamentos}
+              carregando={carregando}
+              onBuscar={buscarSugestoes}
+              onAlterar={alterarSugestao}
+              onDescartar={descartarSugestao}
+              onAplicar={aplicarSugestoes}
+              onFechar={() => setRevisaoSugestoes(null)}
+            />
           )}
           <AvisosImportacao erros={resumo.erros} />
           <div className="detalhes-resumo">
@@ -1018,6 +673,7 @@ export default function App() {
               categoriaSelecionada={categoriaSelecionada}
               onLimparCategoria={() => setCategoriaSelecionada(null)}
               onSalvarCategoria={salvarCategoria}
+              bloqueada={carregando || revisaoSugestoes?.salvando}
             />
           </div>
         </>

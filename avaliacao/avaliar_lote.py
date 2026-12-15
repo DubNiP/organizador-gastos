@@ -5,14 +5,31 @@ from contextlib import nullcontext
 from pathlib import Path
 from time import perf_counter
 
-from backend.classificacao_ia import sugerir_categorias, validar_resposta
+from backend.classificacao_ia import ConfiguracaoIAError, sugerir_categorias, validar_resposta
 from backend.main import categorizar
 
+from .metricas import exibir_relatorio
+from .relatorio import montar_relatorio
 
 CAMPOS_RESULTADO = ("id", "descricao", "categoria_esperada", "categoria_sugerida")
 
 
-def contar_resultados_salvos(caminho, pendencias):
+def ler_pendencias(caminho):
+    pendencias = []
+    with caminho.open(encoding="utf-8-sig", newline="") as arquivo:
+        leitor = csv.DictReader(arquivo, delimiter=";", strict=True)
+        if not {"descricao", "categoria_esperada"}.issubset(leitor.fieldnames or []):
+            raise ValueError("A amostra precisa das colunas descricao e categoria_esperada.")
+        for linha in leitor:
+            if None in linha or not (linha["descricao"] or "").strip():
+                raise ValueError(f"Confira as colunas e a descrição da linha {leitor.line_num}.")
+            linha["categoria_esperada"] = validar_resposta(linha["categoria_esperada"])
+            if categorizar(linha["descricao"]) == "Sem categoria":
+                pendencias.append(linha)
+    return pendencias
+
+
+def ler_resultados_salvos(caminho, pendencias):
     with caminho.open(encoding="utf-8", newline="") as arquivo:
         linhas = arquivo.readlines()
 
@@ -23,7 +40,7 @@ def contar_resultados_salvos(caminho, pendencias):
     if leitor.fieldnames != list(CAMPOS_RESULTADO):
         raise ValueError("O cabeçalho do CSV de saída não corresponde ao do avaliador.")
 
-    concluidos = 0
+    pares = []
     for numero, registro in enumerate(leitor, start=1):
         if numero > len(pendencias):
             raise ValueError("O CSV de saída tem mais resultados que a amostra.")
@@ -36,17 +53,21 @@ def contar_resultados_salvos(caminho, pendencias):
             raise ValueError(f"O resultado de ID {numero} não corresponde à amostra.")
         if None in registro or not registro["categoria_sugerida"]:
             raise ValueError(f"O resultado de ID {numero} está incompleto.")
-        validar_resposta(registro["categoria_sugerida"])
-        concluidos = numero
+        esperada = validar_resposta(registro["categoria_esperada"])
+        sugerida = validar_resposta(registro["categoria_sugerida"])
+        pares.append((esperada, sugerida))
 
-    return concluidos
+    return pares
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Avalia sugestões para gastos sem categoria.")
     parser.add_argument("arquivo", nargs="?", type=Path, default=Path("avaliacao/amostra.csv"))
     parser.add_argument("--tamanho-lote", type=int, default=10)
-    parser.add_argument("--saida", type=Path, help="Caminho do CSV de resultados.")
+    modo_resultados = parser.add_mutually_exclusive_group()
+    modo_resultados.add_argument("--saida", type=Path, help="Caminho do CSV de resultados.")
+    modo_resultados.add_argument("--analisar", type=Path, help="Calcula as métricas de um CSV salvo sem consultar a IA.")
+    parser.add_argument("--relatorio", type=Path, help="Com --analisar, grava o relatório em um novo arquivo HTML.")
     parser.add_argument("--retomar", action="store_true", help="Continua a partir do CSV indicado em --saida.")
     opcoes = parser.parse_args(argv)
 
@@ -54,26 +75,43 @@ def main(argv=None):
         parser.error("--tamanho-lote precisa ser maior que zero.")
     if opcoes.retomar and not opcoes.saida:
         parser.error("--retomar exige um CSV existente indicado em --saida.")
+    if opcoes.relatorio and not opcoes.analisar:
+        parser.error("--relatorio exige o CSV de resultados indicado em --analisar.")
 
-    with opcoes.arquivo.open(encoding="utf-8", newline="") as arquivo:
-        pendencias = [
-            linha
-            for linha in csv.DictReader(arquivo, delimiter=";")
-            if categorizar(linha["descricao"]) == "Sem categoria"
-        ]
+    try:
+        pendencias = ler_pendencias(opcoes.arquivo)
+    except (OSError, ValueError, csv.Error) as erro:
+        parser.error(f"Não foi possível ler a amostra. {erro}")
 
-    concluidos = 0
-    if opcoes.retomar:
+    pares = []
+    if opcoes.retomar or opcoes.analisar:
         try:
-            concluidos = contar_resultados_salvos(opcoes.saida, pendencias)
+            pares = ler_resultados_salvos(opcoes.analisar or opcoes.saida, pendencias)
         except (OSError, ValueError, csv.Error) as erro:
-            parser.error(f"Não foi possível retomar a avaliação. {erro}")
+            parser.error(f"Não foi possível ler os resultados. {erro}")
 
+    concluidos = len(pares)
+    if opcoes.analisar:
+        if not pares:
+            parser.error("Ainda não há resultados para analisar.")
+        exibir_relatorio(pares, len(pendencias))
+        if opcoes.relatorio:
+            try:
+                pagina = montar_relatorio(pares, len(pendencias))
+                with opcoes.relatorio.open("x", encoding="utf-8") as destino:
+                    destino.write(pagina)
+            except FileExistsError:
+                parser.error("O relatório já existe. Escolha outro caminho para preservar o arquivo.")
+            except OSError as erro:
+                parser.error(f"Não foi possível criar o relatório. {erro}")
+            print(f"Relatório salvo em {opcoes.relatorio}.")
+        return 0
     if not pendencias:
         print("A amostra não tem gastos que ficaram sem categoria pelas regras.")
         return 0
     if concluidos == len(pendencias):
         print(f"A avaliação já está completa. {concluidos} resultados em {opcoes.saida}.")
+        exibir_relatorio(pares, len(pendencias))
         return 0
 
     modo = "a" if opcoes.retomar else "x"
@@ -111,6 +149,9 @@ def main(argv=None):
             print(f"Lote {numero}/{total_lotes} ({len(entradas)} descrições)...", flush=True)
             try:
                 por_id = sugerir_categorias(entradas)
+            except ConfiguracaoIAError as erro:
+                print(erro, file=sys.stderr)
+                return 1
             except Exception as erro:
                 codigo = getattr(erro, "status_code", None) or getattr(erro, "code", None)
                 motivo = f"HTTP {codigo}" if codigo else type(erro).__name__
@@ -133,11 +174,13 @@ def main(argv=None):
                 arquivo_saida.flush()
 
             for _, descricao, esperada, sugerida in registros:
+                pares.append((esperada, sugerida))
                 print(f"{descricao} | esperada: {esperada} | IA: {sugerida}")
 
-    print(f"\nTempo total: {perf_counter() - inicio:.1f} s")
+    print(f"\nTempo desta execução: {perf_counter() - inicio:.1f} s")
     if opcoes.saida:
         print(f"Resultados registrados em {opcoes.saida}.")
+    exibir_relatorio(pares, len(pendencias))
     return 0
 
 

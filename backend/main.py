@@ -1,7 +1,12 @@
+import csv
 import re
 import unicodedata
 from datetime import date
 from pathlib import Path
+
+
+# Maior inteiro que a interface JavaScript consegue representar sem perder centavos.
+MAX_CENTAVOS = 2**53 - 1
 
 
 TERMOS_POR_CATEGORIA = {
@@ -49,54 +54,46 @@ def categorizar(descricao):
     return candidatas[0] if melhor_pontuacao and len(candidatas) == 1 else "Sem categoria"
 
 
-def erro(erros,n,m):
-    erros.append({
-        "Linha": n,
-        "motivo": m
-    })
-
-
 def validar_lancamentos(lancamento):
-
     gastos_validos = []
     erros = []
 
-    for n,linha in enumerate(lancamento[1:],start=2):
-
-        if len(linha.split(";"))!=3:
-            erro(erros,n,"Esperava 3 colunas")
+    # Ler uma linha por vez evita que aspas incompletas escondam as compras seguintes.
+    for numero, linha in enumerate(lancamento[1:], start=2):
+        try:
+            campos = next(csv.reader([linha], delimiter=";", strict=True))
+        except csv.Error:
+            erros.append({"Linha": numero, "motivo": "Confira as aspas e o tamanho dos campos."})
             continue
-        
-        data,descricao,valor_texto = linha.split(";")
+        if len(campos) != 3:
+            erros.append({"Linha": numero, "motivo": "Esperava 3 colunas"})
+            continue
 
+        data, descricao, valor_texto = campos
         if not descricao.strip():
-            erro(erros,n,"Descrição não pode estar vazia")
+            erros.append({"Linha": numero, "motivo": "Preencha a descrição."})
             continue
-       
+
         try:
             data_convertida = date.fromisoformat(data)
             if data_convertida.isoformat() != data:
-                raise ValueError("Use o formato AAAA-MM-DD")
+                raise ValueError
         except ValueError:
-            erro(erros,n,"data inválida")
+            erros.append({"Linha": numero, "motivo": "Use uma data válida no formato AAAA-MM-DD."})
             continue
 
-        valor = valor_texto.split(",")
-
-        if len(valor)!=2 or len(valor[1])!=2:
-            erro(erros,n,"formato de centavos inválido")
+        if not re.fullmatch(r"\d+,\d{2}", valor_texto):
+            erros.append({"Linha": numero, "motivo": "Use vírgula e duas casas decimais, como 24,90."})
             continue
 
-        if not valor[0].isdecimal() or not valor[1].isdecimal():
-            erro(erros,n,"formato não é numérico")
+        centavos = valor_texto.replace(",", "").lstrip("0") or "0"
+        if len(centavos) > len(str(MAX_CENTAVOS)) or int(centavos) > MAX_CENTAVOS:
+            erros.append({"Linha": numero, "motivo": "Valor muito alto para exibir com precisão."})
             continue
-
-        custo = int(valor[0])*100+int(valor[1])
-        if custo==0:
-            erro(erros,n,"zero não pode")
+        custo = int(centavos)
+        if custo == 0:
+            erros.append({"Linha": numero, "motivo": "O valor deve ser maior que zero."})
             continue
-
-
 
         gastos_validos.append({
             "data": data,

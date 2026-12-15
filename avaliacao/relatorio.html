@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Avaliação das sugestões de categoria | Organizador de gastos</title>
+  <style>
+    :root { --papel: #f6f5f0; --linha: #d5d6ce; --tinta: #252722; --secundaria: #555b53; }
+    * { box-sizing: border-box; }
+    body { color: var(--tinta); background: var(--papel); font: 1rem/1.5 system-ui, sans-serif; margin: 0; }
+    main { width: min(64rem, 92%); margin: 1.6rem auto 3rem; }
+    h1, h2, p { margin: 0; }
+    h1, h2, .taxa { font: 400 clamp(1.85rem, 4.6vw, 3.25rem)/1.08 Georgia, serif; letter-spacing: -.035em; }
+    h2 { font-size: clamp(1.6rem, 3.6vw, 2rem); margin: 1.8rem 0 .55rem; }
+    header, .destaque { display: flex; gap: .35rem 2rem; align-items: center; flex-wrap: wrap; }
+    header { justify-content: space-between; padding-bottom: .85rem; margin-bottom: 1.6rem; border-bottom: 1px solid; }
+    header span, .nota, footer, .leitura { font-size: .92rem; color: var(--secundaria); }
+    .destaque { margin: 1rem 0; padding: 1rem 0; border-block: 1px solid var(--linha); }
+    .taxa { font-size: clamp(3rem, 7vw, 4.8rem); }
+    .destaque p { flex: 1 1 22rem; max-width: 40rem; }
+    .destaque b { display: block; }
+    table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: .88rem; }
+    td, th { padding: .55rem .45rem; border-bottom: 1px solid var(--linha); text-align: right; }
+    th { font-weight: 600; }
+    thead th { color: var(--secundaria); font-size: .8rem; }
+    tr > :first-child { padding-left: 0; text-align: left; }
+    .metricas td { white-space: nowrap; }
+    .metricas td:nth-child(3) { font-weight: 650; }
+    .barra { width: 32%; padding-left: 1rem; }
+    .trilho, i { display: block; height: .4rem; background: #dfdfd7; }
+    i { background: var(--tinta); }
+    .leitura { margin-top: .7rem; max-width: 80ch; }
+    .rolagem { overflow-x: auto; margin-top: .9rem; }
+    .rolagem:focus-visible { outline: 2px solid var(--tinta); outline-offset: .2rem; }
+    .matriz td, .matriz thead th:not(:first-child) { text-align: center; min-width: 5.7rem; }
+    .matriz th:first-child { position: sticky; left: 0; background: var(--papel); min-width: 6.35rem; }
+    .matriz td { border: 1px solid var(--linha); }
+    .acerto { font-weight: 700; background: #e1e2db; }
+    .divergencia { text-decoration: underline; text-underline-offset: .18rem; font-weight: 750; }
+    .zero { color: #696e66; }
+    footer { border-top: 1px solid var(--tinta); padding-top: .75rem; margin-top: 1.75rem; }
+    @media (max-width: 40rem) {
+      .barra { display: none; }
+      .metricas td, .metricas th { padding-inline: .15rem; font-size: .8rem; }
+      .metricas td { padding-left: .4rem; }
+    }
+    @media print {
+      @page { size: A4; margin: 14mm; }
+      body { background: white; font-size: 10pt; }
+      main { width: 100%; margin: 0; }
+      h1 { font-size: 24pt; }
+      h2 { margin-top: 12pt; font-size: 16pt; }
+      .taxa { font-size: 34pt; }
+      table, thead th { font-size: 8pt; }
+      td, th { padding: 4pt 2pt; }
+      .rolagem { overflow: visible; }
+      .matriz td, .matriz thead th:not(:first-child) { min-width: 0; }
+      .trilho, i, .acerto { print-color-adjust: exact; }
+      .matriz th:first-child { position: static; background: white; }
+      .nota, .leitura, footer { font-size: 9pt; }
+      section { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <strong>Organizador de gastos</strong>
+    <span>Avaliação $situacao · $total de $tamanho pendências</span>
+  </header>
+  <h1>Sugestões de categoria</h1>
+  <div class="destaque">
+    <span class="taxa">$taxa</span>
+    <p><b>O modelo acertou $acertos de $total respostas.</b>
+      A avaliação considera apenas gastos que as regras deixaram sem categoria.
+      Uma descrição vaga conta como acerto quando o modelo mantém “Sem categoria”.</p>
+  </div>
+  <section>
+    <h2 id="desempenho">Desempenho nas pendências</h2>
+    <table class="metricas" aria-labelledby="desempenho">
+      <thead><tr><th scope="col">Medida</th><th scope="col">Casos</th><th scope="col">Taxa</th><th class="barra" aria-hidden="true"></th></tr></thead>
+      <tbody>$metricas</tbody>
+    </table>
+    <p class="leitura">A precisão mede quantas sugestões com uma categoria definida estavam certas.
+      A cobertura mede em quantos casos o modelo sugeriu uma categoria definida.</p>
+  </section>
+  <section>
+    <h2 id="matriz">Matriz de confusão</h2>
+    <p class="nota">Cada linha mostra a categoria esperada. As colunas mostram as respostas da IA.
+      Os acertos ficam na diagonal. Os erros aparecem sublinhados.</p>
+    <div class="rolagem" role="region" aria-label="Categorias esperadas e sugeridas" tabindex="0">
+      <table class="matriz" aria-labelledby="matriz">
+        <thead><tr><th scope="col">Esperada</th>$cabecalho</tr></thead>
+        <tbody>$matriz</tbody>
+      </table>
+    </div>
+  </section>
+  <footer>Os resultados descrevem esta amostra. A taxa de acerto pode mudar em extratos com outras descrições.</footer>
+</main>
+</body>
+</html>
